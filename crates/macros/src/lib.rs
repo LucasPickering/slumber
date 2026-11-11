@@ -1,4 +1,5 @@
 // Procedural macros for Slumber
+// TODO delete this
 
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};

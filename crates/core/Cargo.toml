@@ -20,11 +20,8 @@ dialoguer = {workspace = true}
 futures = {workspace = true}
 indexmap = {workspace = true, features = ["serde"]}
 itertools = {workspace = true}
-jaq-core = "2.2.1"
-jaq-json = {version = "1.1.3", default-features = false, features = ["serde_json"]}
-jaq-std = "2.1.2"
 mime = {workspace = true}
-petitscript = {path = "../../../petitscript", features = ["serde"]}
+petitscript = {path = "../../../petitscript", features = ["buffer", "serde"]}
 regex = {workspace = true}
 reqwest = {workspace = true, features = ["brotli", "deflate", "form", "gzip", "json", "multipart", "query", "rustls", "stream", "zstd"]}
 rstest = {workspace = true, optional = true}
@@ -34,10 +31,8 @@ saphyr = {workspace = true}
 schemars = {workspace = true, features = ["indexmap2"], optional = true}
 serde = {workspace = true, features = ["derive"]}
 serde_json = {workspace = true}
-serde_json_path = {workspace = true}
 serde_yaml = {workspace = true}
 slumber_config = {workspace = true}
-slumber_macros = {workspace = true}
 slumber_util = {workspace = true}
 strum = {workspace = true, features = ["derive"]}
 thiserror = {workspace = true}
@@ -55,13 +50,12 @@ proptest = {workspace = true}
 proptest-derive = {workspace = true}
 rstest = {workspace = true}
 serde_test = {workspace = true}
-slumber_template = {workspace = true, features = ["test"]}
 slumber_util = {workspace = true, features = ["test"]}
 wiremock = {workspace = true}
 
 [features]
-schema = ["dep:schemars", "slumber_template/schema", "test"]
-test = ["dep:rstest", "slumber_template/test", "slumber_util/test"]
+schema = ["dep:schemars", "test"]
+test = ["dep:rstest", "slumber_util/test"]
 
 [lints]
 workspace = true

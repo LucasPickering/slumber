@@ -10,33 +10,67 @@ mod util;
 #[cfg(any(test, feature = "test"))]
 use crate::collection::Recipe;
 use crate::{
-    collection::{
-        Collection, Profile, ProfileId, RecipeId, RenderedValue, ValueTemplate,
-    },
+    collection::{Collection, Profile, ProfileId, RecipeId, Template},
     http::{
         Exchange, RequestSeed, ResponseRecord, StoredRequestError,
         TriggeredRequestError,
     },
-    render::{
-        functions::RequestTrigger,
-        util::{FieldCache, FieldCacheOutcome},
-    },
+    render::{functions::RequestTrigger, util::FieldCache},
 };
 use async_trait::async_trait;
+use bytes::Bytes;
 use chrono::Utc;
 use derive_more::derive::Display;
-use futures::{StreamExt, TryFutureExt};
 use indexmap::IndexMap;
 use itertools::Itertools;
+use petitscript::{Exports, Value, World, error::RuntimeErrorKind};
 use serde::Deserialize;
-use slumber_template::{
-    Arguments, Context, Identifier, RenderError, StreamSource, Value,
-    ValueStream,
-};
 use std::{
     fmt::Debug, io, iter, path::PathBuf, process::ExitStatus, sync::Arc,
 };
 use thiserror::Error;
+
+impl Template {
+    /// TODO
+    pub fn render(
+        &self,
+        context: &TemplateContext,
+    ) -> Result<serde_json::Value, petitscript::Error> {
+        todo!()
+    }
+
+    /// TODO
+    pub fn render_string(
+        &self,
+        context: &TemplateContext,
+    ) -> Result<String, petitscript::Error> {
+        todo!()
+    }
+
+    /// TODO
+    pub fn render_bytes(
+        &self,
+        context: &TemplateContext,
+    ) -> Result<Bytes, petitscript::Error> {
+        todo!()
+    }
+}
+
+/// Build the `slumber` PetitScript module
+pub fn module() -> Exports {
+    let mut module = Exports::default();
+    // Register all functions
+    module.export_fn("base64", functions::base64);
+    // module.export_fn("command", functions::command);
+    module.export_fn("env", functions::env);
+    // module.export_fn("file", functions::file);
+    // module.export_fn("prompt", functions::prompt);
+    // module.export_fn("response", functions::response);
+    // module.export_fn("response_header", functions::response_header);
+    // module.export_fn("select", functions::select);
+    module.export_fn("sensitive", functions::sensitive);
+    module
+}
 
 /// A little container struct for all the data that the user can access via
 /// templating. Unfortunately this has to own all data so templating can be
@@ -65,7 +99,7 @@ pub struct TemplateContext {
     /// These will be applied to both the root and triggered requests, which is
     /// why they are part of the context instead of
     /// [BuildOptions](super::http::BuildOptions).
-    pub overrides: IndexMap<String, ValueTemplate>,
+    pub overrides: IndexMap<String, Value>,
     /// A conduit to ask the user questions
     pub prompter: Box<dyn Prompter>,
     /// Should sensitive values be shown normally or masked? Enabled for
@@ -84,42 +118,6 @@ impl TemplateContext {
         self.selected_profile
             .as_ref()
             .and_then(|id| self.collection.profiles.get(id))
-    }
-
-    /// Check the field cache to see if a field is already being computed
-    ///
-    /// If it's being computed, we'll block on that and re-use the result. If
-    /// not, we get a guard back, meaning the caller is responsible for the
-    /// computation. At the end, we'll write back to the guard so everyone else
-    /// can copy our homework.
-    async fn get_field_cache_guard(
-        &self,
-        field: &Identifier,
-    ) -> FieldCacheOutcome {
-        self.state.field_cache.get_or_init(field.clone()).await
-    }
-
-    /// Get the template bound to a field, or an error if the field is unknown
-    fn get_field_template(
-        &self,
-        field: &Identifier,
-    ) -> Result<&ValueTemplate, RenderError> {
-        self
-            // Check overrides first
-            .overrides
-            .get(field.as_str())
-            .or_else(|| {
-                // Check the current profile
-                let profile = self.current_profile()?;
-                // profile.data.get(field.as_str())
-                todo!()
-            })
-            .ok_or_else(|| {
-                FunctionError::UnknownField {
-                    field: field.to_string(),
-                }
-                .into()
-            })
     }
 
     /// Get the most recent response for a profile+recipe pair. This will
@@ -210,122 +208,6 @@ impl TemplateContext {
                 recipe_id: recipe_id.clone(),
                 error,
             })
-    }
-}
-
-/// Template context when producing eager values (where streams aren't allowed)
-impl Context<Value> for TemplateContext {
-    async fn get_field(
-        &self,
-        field: &Identifier,
-    ) -> Result<Value, RenderError> {
-        let guard = match self.get_field_cache_guard(field).await {
-            FieldCacheOutcome::Hit(value) => return Ok(value),
-            FieldCacheOutcome::Miss(guard) => guard,
-        };
-        let template = self.get_field_template(field)?;
-        let chunks = template.render_value(self).await; // Render the nested template
-        let value = chunks
-            .try_into_value()
-            .map_err(|error| field_error(error, field))?;
-        guard.set(value.clone());
-        Ok(value)
-    }
-
-    async fn call(
-        &self,
-        function_name: &Identifier,
-        arguments: Arguments<'_, Self>,
-    ) -> Result<Value, RenderError> {
-        <Self as Context<ValueStream>>::call(self, function_name, arguments)
-            .and_then(ValueStream::resolve)
-            .await
-    }
-}
-
-/// Template context when producing lazy values (where streams are allowed)
-impl Context<ValueStream> for TemplateContext {
-    async fn get_field(
-        &self,
-        field: &Identifier,
-    ) -> Result<ValueStream, RenderError> {
-        // Streams can't be cached because they can only be resolved once. If
-        // the value is cached, it must be eager.
-        let guard = match self.get_field_cache_guard(field).await {
-            FieldCacheOutcome::Hit(value) => return Ok(value.into()),
-            FieldCacheOutcome::Miss(guard) => guard,
-        };
-        let template = self.get_field_template(field)?;
-
-        // Render the nested template
-        let output = template.render_value_stream(self).await;
-
-        // If the output is a value, we can cache it. If it's a stream, it can't
-        // be cloned so it can't be cached. In practice there's probably no
-        // reason to include the same stream field twice in a single body, but
-        // if that happens we'll have to compute it twice. This saves us a lot
-        // of annoying machinery though.
-        if output.has_stream() {
-            // If the nested template rendered to a single chunk, we can unpack
-            // it out of its chunk list. If it had multiple chunks, we need to
-            // keep all of them to provide both a correct preview and the final
-            // stream
-            match output {
-                RenderedValue::Value(result) => result,
-                RenderedValue::Chunks(chunks) => {
-                    let stream = chunks
-                        .try_into_stream()
-                        .map_err(|error| field_error(error, field))?;
-                    Ok(ValueStream::Stream {
-                        source: StreamSource::Compound,
-                        stream: stream.boxed(),
-                    })
-                }
-            }
-        } else {
-            let value = output
-                .try_collect_value()
-                .await
-                .map_err(|error| field_error(error, field))?;
-            guard.set(value.clone());
-            Ok(ValueStream::Value(value))
-        }
-    }
-
-    async fn call(
-        &self,
-        function_name: &Identifier,
-        arguments: Arguments<'_, Self>,
-    ) -> Result<ValueStream, RenderError> {
-        match function_name.as_str() {
-            "base64" => functions::base64(arguments),
-            "boolean" => functions::boolean(arguments),
-            "command" => functions::command(arguments),
-            "concat" => functions::concat(arguments),
-            "debug" => functions::debug(arguments),
-            "env" => functions::env(arguments),
-            "file" => functions::file(arguments),
-            "float" => functions::float(arguments),
-            "index" => functions::index(arguments),
-            "integer" => functions::integer(arguments),
-            "join" => functions::join(arguments),
-            "jq" => functions::jq(arguments),
-            "json_parse" => functions::json_parse(arguments),
-            "jsonpath" => functions::jsonpath(arguments),
-            "lower" => functions::lower(arguments),
-            "prompt" => functions::prompt(arguments).await,
-            "replace" => functions::replace(arguments),
-            "response" => functions::response(arguments).await,
-            "response_header" => functions::response_header(arguments).await,
-            "select" => functions::select(arguments).await,
-            "sensitive" => functions::sensitive(arguments),
-            "slice" => functions::slice(arguments),
-            "split" => functions::split(arguments),
-            "string" => functions::string(arguments),
-            "trim" => functions::trim(arguments),
-            "upper" => functions::upper(arguments),
-            _ => Err(RenderError::FunctionUnknown),
-        }
     }
 }
 
@@ -524,38 +406,6 @@ pub enum FunctionError {
     #[error(transparent)]
     InvalidUtf8(#[from] std::string::FromUtf8Error),
 
-    /// Error executing a jq error. [jaq_core::Error] doesn't impl `Error` or
-    /// `Send` so we just stringify it
-    #[error("{0}")]
-    Jq(String),
-
-    /// Error parsing JSON data
-    #[error("Error parsing JSON")]
-    JsonParse(
-        #[from]
-        #[source]
-        serde_json::Error,
-    ),
-
-    /// jq/JSONPath query returned no results when it should have
-    #[error("No results from JSON query `{query}`")]
-    JsonQueryNoResults { query: String },
-
-    /// jq/JSONPath query returned 2+ results when we expected 1
-    #[error(
-        "Expected exactly one result from JSON query `{query}`, \
-        but got {actual_count}"
-    )]
-    JsonQueryTooMany { query: String, actual_count: usize },
-
-    /// An bubbled-up error from rendering a profile field value
-    #[error("Rendering profile field `{field}`")]
-    ProfileNested {
-        field: Identifier,
-        #[source]
-        error: RenderError,
-    },
-
     /// Never got a reply from the prompt channel. Do *not* store the
     /// `RecvError` here, because it provides useless extra output to the user.
     #[error("No reply from prompt")]
@@ -564,12 +414,6 @@ pub enum FunctionError {
     /// Recipe for `response()`/`response_header()` is not in the collection
     #[error("Unknown recipe `{recipe_id}`")]
     RecipeUnknown { recipe_id: RecipeId },
-
-    /// Invalid regular expression given
-    ///
-    /// [regex::Error] is pretty descriptive so we don't need extra context.
-    #[error(transparent)]
-    Regex(#[from] regex::Error),
 
     /// Recipe for `response()`/`response_header()` has no history
     #[error("No response available")]
@@ -601,22 +445,26 @@ pub enum FunctionError {
         #[source]
         error: TriggeredRequestError,
     },
-
-    /// User referenced a field that isn't defined in the current profile
-    #[error("Unknown profile field `{field}`")]
-    UnknownField { field: String },
 }
 
-impl From<FunctionError> for RenderError {
+impl From<FunctionError> for RuntimeErrorKind {
     fn from(error: FunctionError) -> Self {
-        RenderError::other(error)
+        RuntimeErrorKind::other(error)
     }
 }
 
-/// Wrap an error with additional context about the profile field being accessed
-fn field_error(error: RenderError, field: &Identifier) -> RenderError {
-    RenderError::from(FunctionError::ProfileNested {
-        field: field.clone(),
-        error,
-    })
+/// Extension trait for PetitScript's [`World`]
+trait WorldExt {
+    /// Fetch template context from the process's app data
+    ///
+    /// Return a [FunctionError] if the context isn't present. This means a
+    /// template function such as `command()` was called outside a template
+    /// context (e.g. in a module root). Not allowed!
+    fn context(&self) -> Result<&TemplateContext, FunctionError>;
+}
+
+impl WorldExt for World {
+    fn context(&self) -> Result<&TemplateContext, FunctionError> {
+        self.app_data::<TemplateContext>().map_err(|_| todo!())
+    }
 }

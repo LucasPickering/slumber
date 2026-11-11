@@ -6,14 +6,12 @@ use crate::{
         recipe_tree::{RecipeNode, RecipeTree},
     },
     http::HttpMethod,
-    render::TemplateContext,
+    render,
 };
 use derive_more::{Deref, From, Into};
 use indexmap::IndexMap;
 use mime::Mime;
-use petitscript::{
-    Engine, Exports, NativeModuleName, Source, Value, error::ValueError,
-};
+use petitscript::{Engine, Source, Value, error::ValueError};
 use reqwest::header;
 use serde::{Deserialize, Serialize};
 use slumber_util::yaml::SourceLocation;
@@ -60,25 +58,18 @@ impl Collection {
 
     /// TODO
     pub fn load_ps(path: &Path) -> Result<Self, petitscript::Error> {
-        static ENGINE: LazyLock<Engine> = LazyLock::new(init_engine);
-
-        fn init_engine() -> Engine {
-            // TODO module name is clunky, shouldn't have to parse it
-            let module_name: NativeModuleName = "slumber".parse().unwrap();
-            let mut module = Exports::default();
-            module.export_fn("command", |_, args: Vec<Value>| dbg!(args));
+        static ENGINE: LazyLock<Engine> = LazyLock::new(|| {
             Engine::builder()
                 .with_stdlib()
-                .with_module(module_name, module)
+                .with_native_module("slumber", render::module())
                 .build()
-        }
+        });
 
         info!(?path, "Loading collection file");
-        let source = Source::file(path)
-            .expect("TODO make convertible to petitscript::Error");
-        let process = ENGINE.compile(source)?;
-
-        let exports = process.execute()?;
+        let source = Source::file(path)?;
+        let program = source.parse()?;
+        let world = ENGINE.instantiate(program);
+        let exports = world.run()?;
 
         // Can't serialize directly to a collection because each field is
         // declared/exported separately
@@ -185,6 +176,8 @@ pub struct Profile {
     #[cfg_attr(feature = "schema", schemars(default))]
     pub default: bool,
     /// Arbitrary data that can be used in templates
+    ///
+    /// This only supports plain (JSON) data, no nested functions.
     pub data: IndexMap<String, serde_json::Value>,
 }
 
@@ -393,7 +386,11 @@ impl Recipe {
     pub fn mime(&self) -> Option<Mime> {
         self.headers
             .get(header::CONTENT_TYPE.as_str())
-            .and_then(|template| template.to_string().parse::<Mime>().ok())
+            .and_then(|template| {
+                // If it's a string, parse it as a MIME type
+                let s = template.0.as_str()?;
+                s.parse::<Mime>().ok()
+            })
             .or_else(|| self.body.as_ref()?.mime())
     }
 
@@ -624,17 +621,13 @@ impl From<&'static str> for RecipeBody {
 }
 
 // TODO move this and make it its own enum
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Template(Value);
 
-impl Template {
-    /// TODo
-    pub fn render(
-        &self,
-        context: &TemplateContext,
-    ) -> Result<Value, petitscript::Error> {
-        todo!()
+impl From<&str> for Template {
+    fn from(value: &str) -> Self {
+        Self(value.into())
     }
 }
 

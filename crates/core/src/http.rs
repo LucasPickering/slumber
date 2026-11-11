@@ -569,7 +569,6 @@ impl Recipe {
         let template = options.url.as_ref().unwrap_or(&self.url);
         let url = template
             .render_string(context)
-            .await
             .map_err(RequestBuildErrorKind::UrlRender)?;
         url.parse::<Url>()
             .map_err(|error| RequestBuildErrorKind::UrlInvalid { url, error })
@@ -591,13 +590,12 @@ impl Recipe {
         );
 
         let iter = merged.into_iter().map(async |((param, _), template)| {
-            let value =
-                template.render_string(context).await.map_err(|error| {
-                    RequestBuildErrorKind::QueryRender {
-                        parameter: param.to_owned(),
-                        error,
-                    }
-                })?;
+            let value = template.render_string(context).map_err(|error| {
+                RequestBuildErrorKind::QueryRender {
+                    parameter: param.to_owned(),
+                    error,
+                }
+            })?;
             Ok((param.to_owned(), value))
         });
         future::try_join_all(iter).await
@@ -638,7 +636,6 @@ impl Recipe {
     ) -> Result<(HeaderName, HeaderValue), RequestBuildErrorKind> {
         let mut value: Vec<u8> = value_template
             .render_bytes(context)
-            .await
             .map_err(|error| RequestBuildErrorKind::HeaderRender {
                 header: header.to_owned(),
                 error,

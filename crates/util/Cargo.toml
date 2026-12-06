@@ -35,7 +35,6 @@ env-lock = {workspace = true}
 pretty_assertions = {workspace = true}
 rstest = {workspace = true}
 serde = {workspace = true, features = ["derive"]}
-uuid = {workspace = true, features = ["v4"]}
 
 [features]
 test = ["dep:rstest", "dep:serde_yaml"]

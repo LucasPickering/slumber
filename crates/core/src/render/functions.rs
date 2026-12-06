@@ -17,9 +17,7 @@ use slumber_template::{
     ValueStream, WithValue, impl_try_from_value_str,
 };
 use slumber_util::{TimeSpan, paths::expand_home};
-use std::{
-    env, fmt::Debug, io, path::PathBuf, process::Stdio, str::FromStr, sync::Arc,
-};
+use std::{env, fmt::Debug, io, process::Stdio, str::FromStr, sync::Arc};
 use tokio::{
     fs::File,
     io::{AsyncRead, AsyncWriteExt},
@@ -304,7 +302,7 @@ pub fn env(variable: String, #[kwarg] default: String) -> String {
 /// ```
 #[template]
 pub fn file(#[context] context: &TemplateContext, path: String) -> ValueStream {
-    let path = context.root_dir.join(expand_home(PathBuf::from(path)));
+    let path = context.root_dir.join(expand_home(path));
     let source = StreamSource::File { path: path.clone() };
     // Return the file as a stream. If streaming isn't available here, it will
     // be resolved immediately instead. If the file doesn't exist or any other

@@ -1,32 +1,48 @@
+//! Directory and file path definitions
+
 use path_clean::PathClean;
 use std::{
-    borrow::Cow,
     env, fs, io,
     path::{Path, PathBuf},
     sync::OnceLock,
 };
+use uuid::Uuid;
+
+/// Environment variable to override the config file
+///
+/// Unlike the other override vars, this one **is public** and documented.
+/// Therefore, don't fucking change it!!
+const CONFIG_FILE_ENV_VAR: &str = "SLUMBER_CONFIG_PATH";
+/// Default config file name
+const CONFIG_FILE: &str = "config.yml";
 
 /// Environment variable to override the data directory for the entire process
-///
-/// Use this for CLI integration tests and when running with `--release` in
-/// development (e.g. for profiling).
 ///
 /// This is unstable and **not publicly supported.** This behavior may change
 /// at any time and is only intended for testing, so it is not documented
 /// anywhere.
 const DATA_DIRECTORY_ENV_VAR: &str = "SLUMBER_DATA_DIRECTORY";
+/// Environment variable to override the log file
+///
+/// This is unstable and **not publicly supported.** This behavior may change
+/// at any time and is only intended for testing, so it is not documented
+/// anywhere.
+const LOG_FILE_ENV_VAR: &str = "SLUMBER_LOG_PATH";
 
 thread_local! {
-    /// Override the data directory for the current thread
+    /// Override the data/config directory for the current thread
     ///
-    /// This is dev-only so it can be used in integration tests. This takes
-    /// **higher** priority than the environment variable, and should be used
-    /// wherever possibel because you can provide multiple overrides within a
+    /// This does *not* affect the log path, as log files aren't created in
+    /// tests.
+    ///
+    /// This is only used in integration tests. This takes **higher** priority
+    /// than environment variable overrides, and should be used wherever
+    /// possible in tests because you can provide multiple overrides within a
     /// single process (env vars are process-wide).
     ///
     /// This will *not* be automatically reset, so any test that cares about the
     /// data dir needs to set this itself.
-    static DATA_DIRECTORY_OVERRIDE: std::cell::RefCell<Option<PathBuf>> =
+    static TEST_OVERRIDE: std::cell::RefCell<Option<PathBuf>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -36,83 +52,91 @@ static LOG_FILE: OnceLock<PathBuf> = OnceLock::new();
 
 /// Override the data directory **for the current thread**
 ///
-/// This should be used via the [data_dir](super::test_util::data_dir)
+/// This should be used via the [`data_dir`](super::test_util::data_dir)
+/// fixture.
 #[cfg(any(test, feature = "test"))]
 pub fn set_data_directory(path: PathBuf) {
-    DATA_DIRECTORY_OVERRIDE.with_borrow_mut(|dir| *dir = Some(path));
+    TEST_OVERRIDE.with_borrow_mut(|dir| *dir = Some(path));
 }
 
 /// Reset the data directory override **for the current thread**
 ///
-/// This is called automatically by the [data_dir](super::test_util::data_dir)
-/// fixture at the end of the test
+/// This is called automatically by the [`data_dir`](super::test_util::data_dir)
+/// fixture at the end of the test.
 #[cfg(any(test, feature = "test"))]
 pub fn reset_data_directory() {
-    DATA_DIRECTORY_OVERRIDE.with_borrow_mut(|dir| *dir = None);
+    TEST_OVERRIDE.with_borrow_mut(|dir| *dir = None);
 }
 
-/// Get the path of the directory to contain the config file (e.g. the
-/// database). **Directory may not exist yet**, caller must create it.
-pub fn config_directory() -> PathBuf {
-    // Config dir will be present on all platforms
-    // https://docs.rs/dirs/5.0.1/dirs/fn.config_dir.html
-    debug_or(dirs::config_dir().unwrap().join("slumber"))
+/// Get the path of the default directory containing the config file
+///
+/// This uses the following precedence:
+///
+/// - Thread-local override [`TEST_OVERRIDE`]
+/// - Value of `$SLUMBER_CONFIG_PATH`
+/// - `$DATA_DIR/slumber/config.yml` **if the file exists**, where `$DATA_DIR`
+///   is defined by [`paths::data_directory`]. This is a legacy location,
+///   supported for backward compatibility only. See this issue for more:
+///   <https://github.com/LucasPickering/slumber/issues/371>
+/// - `$CONFIG_DIR/slumber/config.yml`, where `$CONFIG_DIR` is defined by
+///   [`dirs::config_dir`]
+///
+/// **Directory may not exist yet**, caller must create it.
+pub fn config_file() -> PathBuf {
+    // Check the thread-local override first (for tests)
+    test_override()
+        .map(|dir| dir.join(CONFIG_FILE))
+        // Env var
+        .or_else(|| env_var(CONFIG_FILE_ENV_VAR))
+        // Legacy env var
+        .or_else(|| {
+            let legacy_path = data_directory().join(CONFIG_FILE);
+            legacy_path.is_file().then_some(legacy_path)
+        })
+        // Default
+        // Config dir will be present on all platforms
+        // https://docs.rs/dirs/5.0.1/dirs/fn.config_dir.html
+        .unwrap_or_else(|| {
+            dirs::config_dir()
+                .unwrap()
+                .join("slumber")
+                .join(CONFIG_FILE)
+        })
 }
 
-/// Get the path of the directory to data files (e.g. the database). **Directory
-/// may not exist yet**, caller must create it.
+/// Get the path of the directory to data files (e.g. the database).
+///
+/// **Directory may not exist yet**, caller must create it.
 pub fn data_directory() -> PathBuf {
-    // Data dir will be present on all platforms
-    // https://docs.rs/dirs/latest/dirs/fn.data_dir.html
-    debug_or(dirs::data_dir().unwrap().join("slumber"))
+    // Check the thread-local override first (for tests)
+    test_override()
+        // Then the env var (for local dev)
+        .or_else(|| env_var(DATA_DIRECTORY_ENV_VAR))
+        // Then the default
+        // Data dir will be present on all platforms
+        // https://docs.rs/dirs/latest/dirs/fn.data_dir.html
+        .unwrap_or_else(|| dirs::data_dir().unwrap().join("slumber"))
 }
 
-/// Get the path to the log file. Each session gets a unique file within a
-/// temporary directory. The parent directory **may not exist yet.** Caller must
-/// ensure it is created.
+/// Get the path to the log file.
+///
+/// Each session gets a unique file within a temporary directory. The parent
+/// directory **may not exist yet.** Caller must ensure it is created.
+///
+/// This can be overridden with [`LOG_FILE_ENV_VAR`], which is intended only for
+/// dev. This does *not* respect the data directory overrides.
 pub fn log_file() -> PathBuf {
     LOG_FILE
         .get_or_init(|| {
-            // Use a static file in dev for easier access
-            #[cfg(debug_assertions)]
-            {
-                data_directory().join("slumber.log")
-            }
-            #[cfg(not(debug_assertions))]
-            {
-                use std::env;
-                use uuid::Uuid;
-
+            env_var(LOG_FILE_ENV_VAR).unwrap_or_else(|| {
                 let directory = env::temp_dir();
-                // Temp dir isn't guaranteed to be unique, so make sure the file
-                // name is
+                // Temp dir isn't guaranteed to be unique, so make sure the
+                // file name is
                 let file_name = format!("slumber-{}.log", Uuid::new_v4());
                 directory.join(file_name)
-            }
+            })
         })
         .clone()
-}
-
-/// In debug mode, use a local directory for all files. In release, use the
-/// given path.
-fn debug_or(path: PathBuf) -> PathBuf {
-    // Check the thread-local override first
-    DATA_DIRECTORY_OVERRIDE
-        .with_borrow(Clone::clone)
-        // Then the env var
-        .or_else(|| env::var(DATA_DIRECTORY_ENV_VAR).map(PathBuf::from).ok())
-        // Then the default - given path for release, local dir for debug
-        .unwrap_or_else(|| {
-            #[cfg(debug_assertions)]
-            {
-                let _ = path; // Remove unused warning
-                get_repo_root().join("data/")
-            }
-            #[cfg(not(debug_assertions))]
-            {
-                path
-            }
-        })
 }
 
 /// Ensure the parent directory of a file path exists
@@ -127,6 +151,18 @@ pub fn create_parent(path: &Path) -> io::Result<()> {
         )
     })?;
     fs::create_dir_all(parent)
+}
+
+/// Get the value of [`TEST_OVERRIDE`]
+fn test_override() -> Option<PathBuf> {
+    TEST_OVERRIDE.with_borrow(Clone::clone)
+}
+
+/// Read an environment variable as a path
+///
+/// Applies [`expand_home`]!!
+fn env_var(var: &str) -> Option<PathBuf> {
+    env::var(var).map(expand_home).ok()
 }
 
 /// Get path to the root of the git repo. This is needed because this crate
@@ -150,17 +186,19 @@ pub fn get_repo_root() -> &'static Path {
     })
 }
 
-/// Expand a leading `~` in a path into the user's home directory. Only expand
-/// if the `~` is the sole component, or trailed by a slash. In other words,
-/// `~test.txt` will *not* be expanded. Given path will be cloned only if
-pub fn expand_home<'a>(path: impl Into<Cow<'a, Path>>) -> Cow<'a, Path> {
-    let path: Cow<_> = path.into();
+/// Expand a leading `~` in a path into the user's home directory.
+///
+/// Only expand if the `~` is the sole component, or trailed by a slash. In
+/// other words, `~test.txt` will *not* be expanded. Given path will be cloned
+/// only if
+pub fn expand_home(path: impl Into<PathBuf>) -> PathBuf {
+    let path = path.into();
     match path.strip_prefix("~") {
         Ok(rest) => {
             let Some(home_dir) = dirs::home_dir() else {
                 return path;
             };
-            home_dir.join(rest).into()
+            home_dir.join(rest)
         }
         Err(_) => path,
     }
@@ -195,7 +233,7 @@ mod tests {
     #[case::tilde_end("text/~", "text/~")]
     fn test_expand_home(#[case] path: PathBuf, #[case] expected: &str) {
         let expected = replace_home(expected);
-        assert_eq!(expand_home(&path).as_ref(), PathBuf::from(expected));
+        assert_eq!(expand_home(path), PathBuf::from(expected));
     }
 
     #[rstest]

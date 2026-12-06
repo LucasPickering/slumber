@@ -96,7 +96,7 @@ mod tests {
             ..Default::default()
         };
 
-        command.execute(global_args).await.unwrap();
+        let _ = command.execute(global_args).await.unwrap();
         let contents = fs::read_to_string(&expected_created_path)
             .with_context(|| {
                 format!(

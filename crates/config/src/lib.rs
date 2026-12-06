@@ -24,11 +24,10 @@ use editor_command::{Editor, EditorBuilder, EditorBuilderError};
 use serde::Serialize;
 use slumber_util::{
     ResultTraced, doc_link, git_link,
-    paths::{self, create_parent, expand_home},
+    paths::{self, create_parent},
     yaml::{self, YamlError},
 };
 use std::{
-    env,
     error::Error,
     fs::{self, File},
     io::{self, Write},
@@ -37,8 +36,6 @@ use std::{
 use thiserror::Error;
 use tracing::{error, info, warn};
 
-const PATH_ENV_VAR: &str = "SLUMBER_CONFIG_PATH";
-const FILE: &str = "config.yml";
 /// See [Config::replace_default]
 const DEFAULT_OLD: &str = include_str!("default_old.yml");
 
@@ -86,26 +83,11 @@ pub struct Config {
 }
 
 impl Config {
-    /// Path to the configuration file, in this precedence:
-    /// - Value of `$SLUMBER_CONFIG_PATH`
-    /// - `$DATA_DIR/slumber/config.yml` **if the file exists**, where
-    ///   `$DATA_DIR` is defined by [paths::data_directory]. This is a legacy
-    ///   location, supported for backward compatibility only. See this issue
-    ///   for more:
-    ///   <https://github.com/LucasPickering/slumber/issues/371>
-    /// - `$CONFIG_DIR/slumber/config.yml`, where `$CONFIG_DIR` is defined by
-    ///   [paths::config_directory]
+    /// Get the path to the configuration file
+    ///
+    /// See [`slumber_util::paths::config_file`] for more detail.
     pub fn path() -> PathBuf {
-        if let Ok(path) = env::var(PATH_ENV_VAR) {
-            return expand_home(PathBuf::from(path)).into_owned();
-        }
-
-        let legacy_path = paths::data_directory().join(FILE);
-        if legacy_path.is_file() {
-            return legacy_path;
-        }
-
-        paths::config_directory().join(FILE)
+        paths::config_file()
     }
 
     /// Load configuration from the file, if present. If not, just return a
@@ -285,37 +267,30 @@ pub struct EditorError(#[source] EditorBuilderError);
 #[cfg(test)]
 mod tests {
     use super::*;
-    use env_lock::EnvGuard;
     use pretty_assertions::assert_eq;
     use rstest::{fixture, rstest};
-    use slumber_util::{TempDir, temp_dir};
+    use slumber_util::{DataDir, data_dir};
     use std::fs;
 
     struct ConfigPath {
         path: PathBuf,
-        dir: TempDir,
-        /// Guard on [PATH_ENV_VAR], so multiple tests can't modify it at once
-        _guard: EnvGuard<'static>,
+        dir: DataDir,
     }
 
-    /// Create a temp dir, get a path to a config file from it, and set
-    /// [PATH_ENV_VAR] to point to that file
+    /// Override the config path using the thread-local override fixture
     #[fixture]
-    fn config_path(temp_dir: TempDir) -> ConfigPath {
-        let path = temp_dir.join("config.yml");
-        let guard =
-            env_lock::lock_env([(PATH_ENV_VAR, Some(path.to_str().unwrap()))]);
+    fn config_path(data_dir: DataDir) -> ConfigPath {
+        let path = data_dir.join("config.yml");
         ConfigPath {
             path,
-            dir: temp_dir,
-            _guard: guard,
+            dir: data_dir,
         }
     }
 
     #[test]
     fn test_custom_config_path() {
         let _guard = env_lock::lock_env([(
-            PATH_ENV_VAR,
+            "SLUMBER_CONFIG_PATH",
             Some("~/dotfiles/slumber.yml"),
         )]);
         // Note: tilde is NOT expanded here; we expect the shell to do that

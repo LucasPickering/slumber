@@ -16,7 +16,8 @@ pub fn slumber() -> (Command, TempDir) {
     let mut command = cargo_bin_cmd!("slumber_cli");
     command
         .current_dir(tests_dir())
-        .env("SLUMBER_DATA_DIRECTORY", data_dir.deref());
+        .env("SLUMBER_DATA_DIRECTORY", data_dir.deref())
+        .env("SLUMBER_CONFIG_PATH", data_dir.join("config.yml"));
     (command, data_dir)
 }
 

@@ -404,7 +404,7 @@ pub async fn save_file(
         return Ok(());
     }
 
-    let path = expand_home(PathBuf::from(path)); // Expand ~
+    let path = expand_home(path); // Expand ~
     let result = {
         // Attempt to open the file *if it doesn't exist already*
         let result = OpenOptions::new()

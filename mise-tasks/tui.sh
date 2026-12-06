@@ -19,7 +19,6 @@ fi
 if [ "${usage_profile:-false}" = "true" ]; then
   # Profiling - build a release binary and run it under samply
   export CARGO_PROFILE_RELEASE_DEBUG=true # Include debug symbols
-  export SLUMBER_DATA_DIRECTORY="${MISE_PROJECT_ROOT}/data/" # Use local config/data dir
   cargo build --package slumber_tui --features "$FEATURES" --release
   samply record ./target/release/slumber_tui $usage_file
 else

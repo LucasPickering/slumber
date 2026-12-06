@@ -72,10 +72,10 @@ pub fn reset_data_directory() {
 ///
 /// This uses the following precedence:
 ///
-/// - Thread-local override [`TEST_OVERRIDE`]
+/// - Thread-local test override
 /// - Value of `$SLUMBER_CONFIG_PATH`
 /// - `$DATA_DIR/slumber/config.yml` **if the file exists**, where `$DATA_DIR`
-///   is defined by [`paths::data_directory`]. This is a legacy location,
+///   is defined by [`data_directory`]. This is a legacy location,
 ///   supported for backward compatibility only. See this issue for more:
 ///   <https://github.com/LucasPickering/slumber/issues/371>
 /// - `$CONFIG_DIR/slumber/config.yml`, where `$CONFIG_DIR` is defined by
@@ -123,7 +123,7 @@ pub fn data_directory() -> PathBuf {
 /// Each session gets a unique file within a temporary directory. The parent
 /// directory **may not exist yet.** Caller must ensure it is created.
 ///
-/// This can be overridden with [`LOG_FILE_ENV_VAR`], which is intended only for
+/// This can be overridden with `$SLUMBER_LOG_PATH`, which is intended only for
 /// dev. This does *not* respect the data directory overrides.
 pub fn log_file() -> PathBuf {
     LOG_FILE

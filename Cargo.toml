@@ -49,7 +49,7 @@ reqwest = {version = "0.13.1", default-features = false}
 rstest = {version = "0.26.0", default-features = false}
 saphyr = "0.0.6"
 schemars = "1.0.2"
-serde = {version = "1.0.204", default-features = false}
+serde = {version = "1.0.204"}
 serde_json = {version = "1.0.120", default-features = false, features = ["preserve_order"]}
 serde_json_path = "0.7.1"
 serde_test = "1.0.176"

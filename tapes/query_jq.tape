@@ -9,7 +9,7 @@ Set Padding 10
 Set Theme "MaterialDark"
 
 Hide
-Type "cargo run"
+Type "cargo run -p slumber_tui"
 Enter
 Wait /\[q\] quit/
 
@@ -18,7 +18,7 @@ Type "r"
 Down 2
 Enter
 Type "2f" # Fullscreen response pane
-Wait /to query/
+Wait+Screen /to query/
 
 Show
 Sleep 1s

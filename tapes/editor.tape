@@ -9,7 +9,7 @@ Set Padding 10
 Set Theme "MaterialDark"
 
 Hide
-Type "cargo run"
+Type "cargo run -p slumber_tui"
 Enter
 Wait /\[q\] quit/
 Show

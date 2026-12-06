@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 # fmt: off
 #MISE description="Generate GIFs from VHS tapes"
-#MISE tools={python = "3.12", vhs = "latest"}
-# ttyd is required for vhs. On macOS the only installation option is brew.
-# There are no prebuilt binaries for macOS so we can't install via mise
+#MISE tools={python = "3.12", vhs = "2.0"}
 # fmt: on
 
 """
@@ -71,8 +69,17 @@ def generate_all(tapes: list[str]) -> None:
 def generate(tape_path: str) -> str:
     """Generate a single GIF. Return the path to the generated GIF"""
     with TemporaryDirectory() as temp_dir:
-        # Use a temporary dir for the DB so each gif is isolated
-        run(["vhs", tape_path], env={"SLUMBER_DATA_DIRECTORY": temp_dir})
+        run(
+            ["vhs", tape_path],
+            # Use a temporary dir for the DB/config so each gif is isolated
+            env={
+                "SLUMBER_DATA_DIRECTORY": temp_dir,
+                "SLUMBER_CONFIG_PATH": os.path.join(temp_dir, "config.yml"),
+                # Disable mise's env vars, otherwise they get pulled back in by
+                # the cargo shim
+                "MISE_NO_ENV": "1",
+            },
+        )
     return get_gif_path(tape_path)
 
 

@@ -28,21 +28,22 @@ use wiremock::{Mock, MockServer, ResponseTemplate, matchers};
 
 /// Render profile fields. Fields can be assigned to arbitrary values
 #[rstest]
-#[case::null("{{ null }}", Value::Null, false)]
-#[case::bool("{{ bool }}", true.into(), false)]
-#[case::int("{{ int }}", 4.into(), false)]
-#[case::float("{{ float }}", 123.45.into(), false)]
+#[case::null("{{~ null }}", Value::Null, false)]
+#[case::bool("{{~ bool }}", true.into(), false)]
+#[case::int("{{~ int }}", 4.into(), false)]
+#[case::float("{{~ float }}", 123.45.into(), false)]
 #[case::string("{{ string }}", "localhost".into(), false)]
-#[case::unpack("{{ int_deferred }}", 4.into(), false)]
+#[case::unpack("{{~ int_deferred }}", 4.into(), false)]
+#[case::packed("{{ int_deferred }}", "4".into(), false)]
 #[case::stream("content: {{ file }}", "content: first".into(), true)]
-#[case::array("{{ array }}", vec![1, 2, 3].into(), false)]
+#[case::array("{{~ array }}", vec![1, 2, 3].into(), false)]
 #[case::object(
-    "{{ object }}",
+    "{{~ object }}",
     vec![("localhost", 1), ("raw", 2)].into(),
     false,
 )]
 // Stream is resolved eagerly when it's a nested expression
-#[case::array_stream("{{ array_stream }}", vec!["first"].into(), false)]
+#[case::array_stream("{{~ array_stream }}", vec!["first"].into(), false)]
 #[tokio::test]
 async fn test_profile(
     #[case] template: ValueTemplate,
@@ -58,7 +59,7 @@ async fn test_profile(
         ("string", "localhost".into()),
         ("array", vec![1, 2, 3].into()),
         ("object", vec![("{{ string }}", 1), ("raw", 2)].into()),
-        ("int_deferred", "{{ int }}".into()), // Unpacked into an int
+        ("int_deferred", "{{~ int }}".into()), // Unpacked into an int
         ("file", "{{ file('first.txt') }}".into()),
         ("array_stream", vec!["{{ file }}"].into()),
     ]

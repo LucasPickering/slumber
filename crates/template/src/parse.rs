@@ -37,6 +37,7 @@ impl Template {
             chunks: vec![TemplateChunk::Expression(Expression::Field(
                 field.into(),
             ))],
+            unpack: false,
         }
     }
 }
@@ -46,8 +47,14 @@ impl FromStr for Template {
     type Err = TemplateParseError;
 
     fn from_str(template: &str) -> Result<Self, Self::Err> {
-        let chunks = all_chunks.parse(template)?;
-        Ok(Self { chunks })
+        let (chunks, unpack) = all_chunks.parse(template)?;
+        if unpack && chunks.len() > 1 {
+            return Err(TemplateParseError::from_message(
+                "Template expression cannot be unpacked because the template \
+                 has more than one chunk",
+            ));
+        }
+        Ok(Self { chunks, unpack })
     }
 }
 
@@ -100,11 +107,15 @@ impl FromStr for Identifier {
 /// Potential optimizations if parsing is slow:
 /// - Use take_till or similar in raw string parsing
 /// - <https://docs.rs/winnow/latest/winnow/_topic/performance/index.html>
-fn all_chunks(input: &mut &str) -> ModalResult<Vec<TemplateChunk>> {
-    repeat_till(
+fn all_chunks(input: &mut &str) -> ModalResult<(Vec<TemplateChunk>, bool)> {
+    let mut unpack = false;
+    let chunks: Vec<TemplateChunk> = repeat_till(
         0..,
         alt((
-            expression_chunk.map(TemplateChunk::Expression),
+            expression_chunk.map(|(expr, u)| {
+                unpack |= u;
+                TemplateChunk::Expression(expr)
+            }),
             raw.map(TemplateChunk::Raw),
         ))
         .context(ctx_label("template chunk")),
@@ -112,7 +123,8 @@ fn all_chunks(input: &mut &str) -> ModalResult<Vec<TemplateChunk>> {
     )
     .map(|(chunks, _)| chunks)
     .context(ctx_label("template"))
-    .parse_next(input)
+    .parse_next(input)?;
+    Ok((chunks, unpack))
 }
 
 /// Parse raw text, until we hit a key or end of input
@@ -149,13 +161,18 @@ fn escape_sequence<'a>(input: &mut &'a str) -> ModalResult<&'a str> {
     .parse_next(input)
 }
 
-/// Parse a template expression with its bounding `{{ }}`
-fn expression_chunk(input: &mut &str) -> ModalResult<Expression> {
+/// Parse a template expression with its bounding `{{ }}` (or `{{~ }}` for
+/// explicit unpacking)
+fn expression_chunk(input: &mut &str) -> ModalResult<(Expression, bool)> {
     preceded(
         EXPRESSION_OPEN,
         // Any error inside a template key is fatal, including an unclosed key
-        cut_err(terminated(expression, EXPRESSION_CLOSE)),
+        cut_err((
+            opt('~').map(|o| o.is_some()),
+            terminated(expression, EXPRESSION_CLOSE),
+        )),
     )
+    .map(|(unpack, expr)| (expr, unpack))
     .context(ctx_label("expression"))
     .parse_next(input)
 }
@@ -607,6 +624,10 @@ mod tests {
     /// Test parsing error cases
     #[rstest]
     #[case::unclosed_expression("{{", "invalid expression")]
+    #[case::unpack_multiple_chunks(
+        "cannot be {{~ 'unpacked' }}",
+        "Template expression cannot be unpacked because the template has more than one chunk"
+    )]
     #[case::empty_expression("{{}}", "invalid expression")]
     #[case::invalid_expression("{{.}}", "invalid expression")]
     #[case::trailing_dot("{{bogus.}}", "invalid expression")]

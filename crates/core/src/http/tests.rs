@@ -45,7 +45,7 @@ fn template_context(recipe: Recipe, host: Option<&str>) -> TemplateContext {
         "prompt".into() => "{{ prompt() }}".into(),
         "stream".into() => "{{ file('data.json') }}".into(),
         // Streamed value that we can use to test deduping
-        "stream_prompt".into() => "{{ file(concat([prompt(), '.txt'])) }}".into(),
+        "stream_prompt".into() => "{{~ file(concat([prompt(), '.txt'])) }}".into(),
         "stream_compound".into() => "inner: {{ file('first.txt') }}".into(),
         "error".into() => "{{ fake_fn() }}".into(),
     };
@@ -382,12 +382,19 @@ async fn test_authentication(
     r#"{"group_id":"3"}"#,
 )]
 #[case::json_unpack(
-    // Single-chunk templates should get unpacked to the actual JSON value
-    // instead of returned as a string
-    RecipeBody::json(json!("{{ [1,2,3] }}")).unwrap(),
+    // Single-chunk templates with {{~ ... }} should get unpacked to the actual
+    // JSON value instead of returned as a string
+    RecipeBody::json(json!("{{~ [1,2,3] }}")).unwrap(),
     None,
     Some("application/json"),
     "[1,2,3]",
+)]
+#[case::json_packed(
+    // Single-chunk templates without ~ stay a string
+    RecipeBody::json(json!("{{ [1,2,3] }}")).unwrap(),
+    None,
+    Some("application/json"),
+    r#""[1, 2, 3]""#,
 )]
 #[case::json_no_unpack(
     // This template doesn't get unpacked because it is multiple chunks
@@ -411,7 +418,7 @@ async fn test_authentication(
 #[case::json_from_file_parsed(
     // Pipe to json_parse() to parse it
     RecipeBody::json(json!(
-        "{{ file(concat([test_data_dir, '/data.json'])) | json_parse() }}"
+        "{{~ file(concat([test_data_dir, '/data.json'])) | json_parse() }}"
     )).unwrap(),
     None,
     Some("application/json"),
@@ -946,8 +953,8 @@ first\r
     // fix and in practice should be very rare. Why would you need to stream the
     // same source twice within the same form?
     RecipeBody::FormMultipart(indexmap!{
-        "f1".into() => "{{ stream_prompt }}".into(),
-        "f2".into() => "{{ stream_prompt }}".into(),
+        "f1".into() => "{{~ stream_prompt }}".into(),
+        "f2".into() => "{{~ stream_prompt }}".into(),
     }),
     "--{BOUNDARY}\r
 Content-Disposition: form-data; name=\"f1\"; filename=\"first.txt\"\r

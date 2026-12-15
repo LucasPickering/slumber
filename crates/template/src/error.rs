@@ -19,6 +19,14 @@ pub struct TemplateParseError {
     error: String,
 }
 
+impl TemplateParseError {
+    pub(crate) fn from_message(error: impl Into<String>) -> Self {
+        Self {
+            error: error.into(),
+        }
+    }
+}
+
 /// Convert winnow's error type into ours. This stringifies the error so we can
 /// dump the reference to the input
 impl From<ParseError<&str, ContextError>> for TemplateParseError {

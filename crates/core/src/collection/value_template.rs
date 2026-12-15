@@ -275,13 +275,19 @@ impl<V: RenderValue> From<Result<Value, RenderError>> for RenderedValue<V> {
 
 impl From<Template> for ValueTemplate {
     fn from(template: Template) -> Self {
-        // Single dynamic chunk is unpacked
-        match <[_; 1]>::try_from(template.into_chunks()) {
-            Ok([TemplateChunk::Expression(expression)]) => {
-                Self::Expression(expression)
+        // Single dynamic chunk is unpacked only when explicitly requested
+        if template.is_unpacked() {
+            match <[_; 1]>::try_from(template.into_chunks()) {
+                Ok([TemplateChunk::Expression(expression)]) => {
+                    Self::Expression(expression)
+                }
+                Ok(chunks) => {
+                    Self::String(Template::from_chunks(chunks.into()))
+                }
+                Err(chunks) => Self::String(Template::from_chunks(chunks)),
             }
-            Ok(chunks) => Self::String(Template::from_chunks(chunks.into())),
-            Err(chunks) => Self::String(Template::from_chunks(chunks)),
+        } else {
+            Self::String(template)
         }
     }
 }

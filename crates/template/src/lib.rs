@@ -82,6 +82,10 @@ pub struct Template {
         )
     )]
     chunks: Vec<TemplateChunk>,
+    /// Whether a single-expression template should be unpacked into its raw
+    /// value instead of stringified (opt-in via `{{~ ... }}`)
+    #[cfg_attr(test, proptest(value = "false"))]
+    unpack: bool,
 }
 
 impl Template {
@@ -112,7 +116,15 @@ impl Template {
             "Invalid chunks in generated template {chunks:?} This is a bug! \
             Please report it. {NEW_ISSUE_LINK}"
         );
-        Self { chunks }
+        Self {
+            chunks,
+            unpack: false,
+        }
+    }
+
+    /// Does this template opt into unpacking via `{{~ ... }}`?
+    pub fn is_unpacked(&self) -> bool {
+        self.unpack
     }
 
     /// Get the contained template chunks
@@ -132,7 +144,10 @@ impl Template {
             // string to parse correctly later
             vec![TemplateChunk::Raw(template.into())]
         };
-        Self { chunks }
+        Self {
+            chunks,
+            unpack: false,
+        }
     }
 
     /// Create a template that loads a file
@@ -168,7 +183,10 @@ impl Template {
         let chunks = vec![TemplateChunk::Expression(Expression::call(
             name, position, keyword,
         ))];
-        Self { chunks }
+        Self {
+            chunks,
+            unpack: false,
+        }
     }
 
     /// Is the template an empty string?
@@ -287,6 +305,7 @@ impl<const N: usize> From<[TemplateChunk; N]> for Template {
     fn from(chunks: [TemplateChunk; N]) -> Self {
         Self {
             chunks: chunks.into(),
+            unpack: false,
         }
     }
 }

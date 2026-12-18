@@ -930,13 +930,13 @@ impl PartialEq for RequestBuildError {
 pub enum RequestBuildErrorKind {
     /// Error rendering username in Basic auth
     #[error("Rendering password")]
-    AuthPasswordRender(#[source] petitscript::Error),
+    AuthPasswordRender(#[source] RuntimeError),
     /// Error rendering token in Bearer auth
     #[error("Rendering bearer token")]
-    AuthTokenRender(#[source] petitscript::Error),
+    AuthTokenRender(#[source] RuntimeError),
     /// Error rendering username in Basic auth
     #[error("Rendering username")]
-    AuthUsernameRender(#[source] petitscript::Error),
+    AuthUsernameRender(#[source] RuntimeError),
 
     /// Error streaming directly from a file to a request body (via reqwest)
     #[error("Streaming request body")]
@@ -946,7 +946,7 @@ pub enum RequestBuildErrorKind {
     BodyFormFieldRender {
         field: String,
         #[source]
-        error: petitscript::Error,
+        error: RuntimeError,
     },
     /// Attempted to build a new request from a previous request, but the old
     /// request doesn't have a body saved
@@ -961,10 +961,10 @@ pub enum RequestBuildErrorKind {
     BodyMissing { previous_request_id: RequestId },
     /// Error rendering a body to bytes/stream
     #[error("Rendering body")]
-    BodyRender(#[source] petitscript::Error),
+    BodyRender(#[source] RuntimeError),
     /// Error while streaming bytes for a body
     #[error("Streaming request body")]
-    BodyStream(#[source] petitscript::Error),
+    BodyStream(#[source] RuntimeError),
 
     /// Error assembling the final request
     #[error(transparent)]
@@ -994,7 +994,7 @@ pub enum RequestBuildErrorKind {
     HeaderRender {
         header: String,
         #[source]
-        error: petitscript::Error,
+        error: RuntimeError,
     },
 
     /// Error parsing JSON override template
@@ -1017,7 +1017,7 @@ pub enum RequestBuildErrorKind {
     QueryRender {
         parameter: String,
         #[source]
-        error: petitscript::Error,
+        error: RuntimeError,
     },
 
     /// Tried to build a recipe that doesn't exist
@@ -1033,7 +1033,7 @@ pub enum RequestBuildErrorKind {
     },
     /// Error rendering URL
     #[error("Rendering URL")]
-    UrlRender(#[source] petitscript::Error),
+    UrlRender(#[source] RuntimeError),
 }
 
 /// An error that can occur during a request. This does *not* including building

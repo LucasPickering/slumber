@@ -11,14 +11,14 @@ use crate::{
 use derive_more::{Deref, From, Into};
 use indexmap::IndexMap;
 use mime::Mime;
-use petitscript::{Engine, Source, Value, error::ValueError};
+use petitscript::{Environment, Source, Value, World, error::ValueError};
 use reqwest::header;
 use serde::{Deserialize, Serialize};
 use slumber_util::yaml::SourceLocation;
 use std::{
     io, iter,
     path::{Path, PathBuf},
-    sync::LazyLock,
+    sync::{Arc, LazyLock},
 };
 use thiserror::Error;
 use tracing::info;
@@ -58,24 +58,24 @@ impl Collection {
 
     /// TODO
     pub fn load_ps(path: &Path) -> Result<Self, petitscript::Error> {
-        static ENGINE: LazyLock<Engine> = LazyLock::new(|| {
-            Engine::builder()
-                .with_stdlib()
-                .with_native_module("slumber", render::module())
+        static ENV: LazyLock<Arc<Environment>> = LazyLock::new(|| {
+            Environment::stdlib()
+                .fork()
+                .module("slumber", render::module())
                 .build()
         });
 
         info!(?path, "Loading collection file");
         let source = Source::file(path)?;
         let program = source.parse()?;
-        let world = ENGINE.instantiate(program);
+        let world = World::with_env(ENV.clone(), program);
         let exports = world.run()?;
 
         // Can't serialize directly to a collection because each field is
         // declared/exported separately
-        let name = exports.get_deserialize("name")?;
-        let profiles = exports.get_deserialize("profiles")?;
-        let recipes = exports.get_deserialize("recipes")?;
+        let name = exports.get_named_deserialize("name")?;
+        let profiles = exports.get_named_deserialize("profiles")?;
+        let recipes = exports.get_named_deserialize("recipes")?;
 
         Ok(Self {
             name,

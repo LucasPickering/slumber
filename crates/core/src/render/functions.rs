@@ -8,22 +8,34 @@ use base64::{Engine, prelude::BASE64_STANDARD};
 use bytes::Bytes;
 use petitscript::{Value, World, error::ValueError, value::FromPetit};
 use serde::{Deserialize, de::IntoDeserializer};
-use slumber_macros::template;
-use slumber_template::{
-    Expected, RenderError, StreamSource, TryFromValue, Value, ValueError,
-    ValueStream, WithValue, impl_try_from_value_str,
-};
-use slumber_util::{TimeSpan, paths::expand_home};
-use std::{
-    env, fmt::Debug, io, path::PathBuf, process::Stdio, str::FromStr, sync::Arc,
-};
-use tokio::{
-    fs::File,
-    io::{AsyncRead, AsyncWriteExt},
-    process::Command,
-};
-use tokio_util::io::ReaderStream;
-use tracing::{Instrument, debug, debug_span};
+use slumber_util::TimeSpan;
+use std::{env, fmt::Debug, str::FromStr};
+
+/// Implement [`FromPetit`] for the given type by converting the [`Value`] to a
+/// [`String`], then using `T`'s `FromStr` implementation to convert to `T`.
+///
+/// This could be a derive macro, but decl is much simpler
+macro_rules! impl_from_petit_str {
+    ($type:ty) => {
+        impl FromPetit for $type {
+            fn from_petit(
+                value: petitscript::Value,
+            ) -> Result<Self, petitscript::error::ValueError> {
+                let s = value.try_into_string()?;
+                s.parse().map_err(ValueError::other)
+            }
+        }
+    };
+}
+
+/// Convert from [`Value`] via [`Deserialize`]
+struct Serde<T>(T);
+
+impl<T: for<'de> Deserialize<'de>> FromPetit for Serde<T> {
+    fn from_petit(value: Value) -> Result<Self, ValueError> {
+        petitscript::serde::from_value(value).map(Self)
+    }
+}
 
 // ===========================================================
 // Documentation for these functions is generated automatically by an mdbook

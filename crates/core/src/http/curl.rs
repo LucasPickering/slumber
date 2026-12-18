@@ -6,7 +6,6 @@ use bytes::BytesMut;
 use futures::TryStreamExt;
 use itertools::Itertools;
 use reqwest::header::{self, HeaderMap, HeaderName, HeaderValue};
-use slumber_template::StreamSource;
 
 /// Builder pattern for constructing cURL commands from a recipe
 pub struct CurlBuilder {

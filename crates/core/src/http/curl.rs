@@ -1,6 +1,7 @@
 use crate::{
     collection::Authentication,
     http::{BodyStream, HttpMethod, RenderedBody, RequestBuildErrorKind},
+    render::StreamSource,
 };
 use bytes::BytesMut;
 use futures::TryStreamExt;

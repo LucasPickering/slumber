@@ -2485,6 +2485,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "paste"
+version = "1.0.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
+
+[[package]]
 name = "path-clean"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2555,16 +2561,20 @@ version = "0.1.0"
 dependencies = [
  "annotate-snippets",
  "bytes",
+ "fastrand",
  "indexmap",
  "normalize-path",
+ "num-traits",
  "oxc_allocator",
  "oxc_ast",
  "oxc_diagnostics",
  "oxc_parser",
  "oxc_span",
  "oxc_str",
+ "paste",
  "serde",
  "thiserror 2.0.21",
+ "tokio",
  "winnow 1.0.5",
 ]
 
@@ -3909,7 +3919,6 @@ dependencies = [
  "pretty_assertions",
  "proptest",
  "proptest-derive",
- "regex",
  "reqwest",
  "rstest",
  "rusqlite",
@@ -4493,9 +4502,9 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tokio"
-version = "1.54.1"
+version = "1.55.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3"
+checksum = "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e"
 dependencies = [
  "bytes",
  "libc",
@@ -4505,7 +4514,7 @@ dependencies = [
  "socket2",
  "tokio-macros",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-link 0.101.0",
 ]
 
 [[package]]

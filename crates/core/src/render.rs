@@ -23,52 +23,68 @@ use chrono::Utc;
 use derive_more::derive::Display;
 use indexmap::IndexMap;
 use itertools::Itertools;
-use petitscript::{Exports, Value, World, error::RuntimeErrorKind};
+use petitscript::{
+    Exports, Value, World,
+    error::{RuntimeError, RuntimeErrorKind},
+};
 use serde::Deserialize;
 use std::{
-    fmt::Debug, io, iter, path::PathBuf, process::ExitStatus, sync::Arc,
+    fmt::Debug, io, iter, path::PathBuf, process::ExitStatus, rc::Rc, sync::Arc,
 };
 use thiserror::Error;
 
 impl Template {
     /// TODO
-    pub fn render(
+    pub async fn render_value(
         &self,
         context: &TemplateContext,
-    ) -> Result<serde_json::Value, petitscript::Error> {
+    ) -> Result<serde_json::Value, RuntimeError> {
         todo!()
     }
 
     /// TODO
-    pub fn render_string(
+    pub async fn render_string(
         &self,
         context: &TemplateContext,
-    ) -> Result<String, petitscript::Error> {
+    ) -> Result<String, RuntimeError> {
         todo!()
     }
 
     /// TODO
-    pub fn render_bytes(
+    pub async fn render_bytes(
         &self,
         context: &TemplateContext,
-    ) -> Result<Bytes, petitscript::Error> {
+    ) -> Result<Bytes, RuntimeError> {
         todo!()
     }
 }
 
 /// Build the `slumber` PetitScript module
-pub fn module() -> Exports {
+pub fn module(context: Rc<TemplateContext>) -> Exports {
+    // TODO explain
+    fn with_ctx<Args, Out: 'static>(
+        context: &Rc<TemplateContext>,
+        f: impl 'static + Fn(Rc<TemplateContext>, Args) -> Out,
+    ) -> impl 'static + Fn(Args) -> Out {
+        let context = Rc::clone(context);
+        move |args| f(context.clone(), args)
+    }
+
     let mut module = Exports::default();
     // Register all functions
     module.export_fn("base64", functions::base64);
-    // module.export_fn("command", functions::command);
+    // TODO enable stream fns
+    // module.export_fn_async("command", functions::command);
     module.export_fn("env", functions::env);
-    // module.export_fn("file", functions::file);
-    // module.export_fn("prompt", functions::prompt);
-    // module.export_fn("response", functions::response);
-    // module.export_fn("response_header", functions::response_header);
-    // module.export_fn("select", functions::select);
-    module.export_fn("sensitive", functions::sensitive);
+    // module.export_fn_async("file", functions::file);
+    module.export_fn_async("prompt", with_ctx(&context, functions::prompt));
+    module.export_fn_async("response", with_ctx(&context, functions::response));
+    module.export_fn_async(
+        "response_header",
+        with_ctx(&context, functions::response_header),
+    );
+    module.export_fn_async("select", with_ctx(&context, functions::select));
+    module.export_fn("sensitive", with_ctx(&context, functions::sensitive));
     module
 }
 
@@ -359,6 +375,29 @@ pub struct SelectOption {
     /// Underlying value to return if this option is selected. This will be the
     /// same as the label if the input was a single string.
     pub value: Value,
+}
+
+/// Metadata about the source of a [Stream](ValueStream::Stream). This helps
+/// consumers present the stream to the user, e.g. in a template preview
+#[derive(Clone, Debug, Display, PartialEq)]
+pub enum StreamSource {
+    /// Stream from a subprocess
+    #[display("command `{}`", command.join(" "))]
+    Command {
+        /// Program + 0 or more arguments
+        command: Vec<String>,
+    },
+    /// Data is being streamed from a file
+    #[display("file {}", path.display())]
+    File {
+        /// **Absolute** path to the file
+        path: PathBuf,
+    },
+    /// Stream is composed from a multi-chunk template where at least one of the
+    /// inner chunks is a stream
+    ///
+    /// We toss the original source(s) because they aren't needed anywhere.
+    Compound,
 }
 
 /// An error that can occur within a template function

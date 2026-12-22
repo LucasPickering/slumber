@@ -6,7 +6,6 @@ use crate::{
         recipe_tree::{RecipeNode, RecipeTree},
     },
     http::HttpMethod,
-    render,
 };
 use derive_more::{Deref, From, Into};
 use indexmap::IndexMap;
@@ -18,7 +17,6 @@ use slumber_util::yaml::SourceLocation;
 use std::{
     io, iter,
     path::{Path, PathBuf},
-    sync::{Arc, LazyLock},
 };
 use thiserror::Error;
 use tracing::info;
@@ -58,17 +56,11 @@ impl Collection {
 
     /// TODO
     pub fn load_ps(path: &Path) -> Result<Self, petitscript::Error> {
-        static ENV: LazyLock<Arc<Environment>> = LazyLock::new(|| {
-            Environment::stdlib()
-                .fork()
-                .module("slumber", render::module())
-                .build()
-        });
-
         info!(?path, "Loading collection file");
         let source = Source::file(path)?;
         let program = source.parse()?;
-        let world = World::with_env(ENV.clone(), program);
+        // TODO include the slumber module in the env here (w/o template ctx)
+        let world = World::with_env(Environment::stdlib(), program);
         let exports = world.run()?;
 
         // Can't serialize directly to a collection because each field is

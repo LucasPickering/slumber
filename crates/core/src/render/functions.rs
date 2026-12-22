@@ -2,14 +2,14 @@
 
 use crate::{
     collection::RecipeId,
-    render::{FunctionError, SelectOption, TemplateContext, WorldExt},
+    render::{FunctionError, SelectOption, TemplateContext},
 };
 use base64::{Engine, prelude::BASE64_STANDARD};
 use bytes::Bytes;
-use petitscript::{Value, World, error::ValueError, value::FromPetit};
+use petitscript::{Value, error::ValueError, value::FromPetit};
 use serde::{Deserialize, de::IntoDeserializer};
 use slumber_util::TimeSpan;
-use std::{env, fmt::Debug, str::FromStr};
+use std::{env, fmt::Debug, rc::Rc, str::FromStr, sync::Arc};
 
 /// Implement [`FromPetit`] for the given type by converting the [`Value`] to a
 /// [`String`], then using `T`'s `FromStr` implementation to convert to `T`.
@@ -28,13 +28,19 @@ macro_rules! impl_from_petit_str {
     };
 }
 
-/// Convert from [`Value`] via [`Deserialize`]
-struct Serde<T>(T);
-
-impl<T: for<'de> Deserialize<'de>> FromPetit for Serde<T> {
-    fn from_petit(value: Value) -> Result<Self, ValueError> {
-        petitscript::serde::from_value(value).map(Self)
-    }
+/// Implement [`FromPetit`] for the given type via [`Deserialize`]
+///
+/// This could be a derive macro, but decl is much simpler
+macro_rules! impl_from_petit_deserialize {
+    ($type:ty) => {
+        impl FromPetit for $type {
+            fn from_petit(
+                value: petitscript::Value,
+            ) -> Result<Self, petitscript::error::ValueError> {
+                petitscript::serde::from_value(value)
+            }
+        }
+    };
 }
 
 // ===========================================================
@@ -64,8 +70,7 @@ impl<T: for<'de> Deserialize<'de>> FromPetit for Serde<T> {
 ///     output: '"test"'
 /// ```
 pub fn base64(
-    world: &World,
-    (value, Serde(Base64Kwargs { decode })): (Bytes, Serde<Base64Kwargs>),
+    (value, Base64Kwargs { decode }): (Bytes, Base64Kwargs),
 ) -> Result<Bytes, FunctionError> {
     if decode {
         BASE64_STANDARD
@@ -80,6 +85,7 @@ pub fn base64(
 struct Base64Kwargs {
     decode: bool,
 }
+impl_from_petit_deserialize!(Base64Kwargs);
 
 /*
 /// ```notrust
@@ -107,7 +113,6 @@ struct Base64Kwargs {
 ///     output: "line 1\n"
 /// ```
 pub fn command(
-    world: &World,
     command: Vec<String>,
     CommandKwargs { cwd, stdin }: CommandKwargs,
 ) -> Result<Value, FunctionError> {
@@ -216,6 +221,7 @@ struct CommandKwargs {
     cwd: Option<String>,
     stdin: Option<Bytes>,
 }
+impl_from_petit_deserialize!(CommandKwargs);
 */
 
 /// ```notrust
@@ -236,16 +242,14 @@ struct CommandKwargs {
 ///   - input: env("NONEXISTENT", default="default")
 ///     output: "default"
 /// ```
-pub fn env(
-    _world: &World,
-    (variable, Serde(EnvKwargs { default })): (String, Serde<EnvKwargs>),
-) -> String {
+pub fn env((variable, EnvKwargs { default }): (String, EnvKwargs)) -> String {
     env::var(variable).unwrap_or(default)
 }
 #[derive(Deserialize)]
 struct EnvKwargs {
     default: String,
 }
+impl_from_petit_deserialize!(EnvKwargs);
 
 /* /// ```notrust
 /// description: Load contents of a file. Output is bytes but can be used as a
@@ -281,7 +285,7 @@ pub fn file(#[context] context: &TemplateContext, path: String) -> ValueStream {
     }
 } */
 
-/* /// ```notrust
+/// ```notrust
 /// description: Prompt the user to enter a text value
 /// tags: [input]
 /// parameters:
@@ -306,10 +310,13 @@ pub fn file(#[context] context: &TemplateContext, path: String) -> ValueStream {
 ///     output: "hunter2"
 /// ```
 pub async fn prompt(
-    world: &World,
-    (message, default, sensitive): (Option<String>, Option<String>, bool),
+    context: Rc<TemplateContext>,
+    PromptKwargs {
+        message,
+        default,
+        sensitive,
+    }: PromptKwargs,
 ) -> Result<String, FunctionError> {
-    let context = world.context()?;
     let reply = context
         .prompter
         .prompt_text(message.unwrap_or_default(), default, sensitive)
@@ -323,13 +330,21 @@ pub async fn prompt(
     // "<prompt>", we show "••••••••". It's "technically" right and plays well
     // in tests. Also it reminds users that a prompt is sensitive in the TUI
     if sensitive {
-        Ok(mask_sensitive(context, reply))
+        Ok(mask_sensitive(&context, reply))
     } else {
         Ok(reply)
     }
-} */
+}
+#[derive(Deserialize)]
+struct PromptKwargs {
+    message: Option<String>,
+    default: Option<String>,
+    #[serde(default)]
+    sensitive: bool,
+}
+impl_from_petit_deserialize!(PromptKwargs);
 
-/* /// ```notrust
+/// ```notrust
 /// description: Load the most recent response body for the given recipe and
 ///   current profile
 /// tags: [input]
@@ -351,20 +366,23 @@ pub async fn prompt(
 ///     output: '{"token": "abc123"}'
 /// ```
 pub async fn response(
-    world: &World,
-    recipe_id: RecipeId,
-    trigger: RequestTrigger,
+    context: Rc<TemplateContext>,
+    (recipe_id, ResponseKwargs { trigger }): (RecipeId, ResponseKwargs),
 ) -> Result<Bytes, FunctionError> {
-    let context = world.context()?;
     let response = context.get_latest_response(&recipe_id, trigger).await?;
     let body = match Arc::try_unwrap(response) {
         Ok(response) => response.body,
         Err(response) => response.body.clone(),
     };
     Ok(body.into_bytes())
-} */
+}
+#[derive(Deserialize)]
+struct ResponseKwargs {
+    trigger: RequestTrigger,
+}
+impl_from_petit_deserialize!(ResponseKwargs);
 
-/* /// ```notrust
+/// ```notrust
 /// description: Load a header value from the most recent response for a recipe
 ///   and the current profile
 /// tags: [input]
@@ -387,12 +405,13 @@ pub async fn response(
 ///     output: "100"
 /// ```
 pub async fn response_header(
-    world: &World,
-    recipe_id: RecipeId,
-    header: String,
-    trigger: RequestTrigger,
+    context: Rc<TemplateContext>,
+    (recipe_id, header, ResponseKwargs { trigger }): (
+        RecipeId,
+        String,
+        ResponseKwargs,
+    ),
 ) -> Result<Bytes, FunctionError> {
-    let context = world.context()?;
     let response = context.get_latest_response(&recipe_id, trigger).await?;
     // Only clone the header value if necessary
     let header_value = match Arc::try_unwrap(response) {
@@ -403,9 +422,9 @@ pub async fn response_header(
     // HeaderValue doesn't expose any way to move its bytes out so we must clone
     // https://github.com/hyperium/http/issues/661
     Ok(header_value.as_bytes().to_vec().into())
-} */
+}
 
-/* /// ```notrust
+/// ```notrust
 /// description: Ask the user to select a value from a list
 /// tags: [input]
 /// parameters:
@@ -427,9 +446,8 @@ pub async fn response_header(
 ///     output: 2
 /// ```
 pub async fn select(
-    world: &World,
-    options: Vec<SelectOption>,
-    message: Option<String>,
+    context: Rc<TemplateContext>,
+    (options, SelectKwargs { message }): (Vec<SelectOption>, SelectKwargs),
 ) -> Result<Value, FunctionError> {
     // If there are no options, we can't show anything meaningful to the user.
     // We *could* just return an empty string but that may be confusing.
@@ -438,13 +456,17 @@ pub async fn select(
         return Err(FunctionError::SelectNoOptions);
     }
 
-    let context = world.context()?;
     context
         .prompter
         .prompt_select(message.unwrap_or_default(), options)
         .await
         .ok_or(FunctionError::PromptNoReply)
-} */
+}
+#[derive(Deserialize)]
+struct SelectKwargs {
+    message: Option<String>,
+}
+impl_from_petit_deserialize!(SelectKwargs);
 
 /// A select option can be given as an object of `{value, label}` or a single
 /// string (or other scalar value).
@@ -475,11 +497,10 @@ impl FromPetit for SelectOption {
 ///     output: "•••••••"
 /// ```
 pub fn sensitive(
-    world: &World,
+    context: Rc<TemplateContext>,
     value: String,
 ) -> Result<String, FunctionError> {
-    let context = world.context()?;
-    Ok(mask_sensitive(context, value))
+    Ok(mask_sensitive(&context, value))
 }
 
 fn mask_sensitive(context: &TemplateContext, value: String) -> String {
@@ -492,7 +513,7 @@ fn mask_sensitive(context: &TemplateContext, value: String) -> String {
 
 /// Define when a recipe with a chained request should auto-execute the
 /// dependency request.
-#[derive(Copy, Clone, Debug, Default)]
+#[derive(Copy, Clone, Debug, Default, Deserialize)]
 pub enum RequestTrigger {
     /// Never trigger the request. This is the default because upstream
     /// requests could be mutating, so we want the user to explicitly opt into
@@ -532,37 +553,8 @@ impl FromStr for RequestTrigger {
     }
 }
 
+// TODO remove this
 impl_from_petit_str!(RequestTrigger);
-
-/// Trim whitespace from a string
-#[derive(Copy, Clone, Debug, Default)]
-pub enum TrimMode {
-    /// Trim the start of the output
-    Start,
-    /// Trim the end of the output
-    End,
-    /// Trim the start and end of the output
-    #[default]
-    Both,
-}
-
-// Manual implementation provides the best error messages
-impl FromStr for TrimMode {
-    type Err = String;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "start" => Ok(Self::Start),
-            "end" => Ok(Self::End),
-            "both" => Ok(Self::Both),
-            _ => Err(format!(
-                "Invalid mode `{s}`; must be `start`, `end`, or `both`"
-            )),
-        }
-    }
-}
-
-impl_from_petit_str!(TrimMode);
 
 impl FromPetit for RecipeId {
     fn from_petit(value: Value) -> Result<Self, ValueError> {

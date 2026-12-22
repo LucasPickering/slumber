@@ -15,7 +15,7 @@ use derive_more::FromStr;
 use indexmap::IndexMap;
 use itertools::Itertools;
 use mime::Mime;
-use petitscript::Value;
+use petitscript::{Value, error::RuntimeError};
 use reqwest::{
     Body, Client, Request, StatusCode, Url,
     header::{self, HeaderMap, InvalidHeaderName, InvalidHeaderValue},

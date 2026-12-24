@@ -3,11 +3,8 @@
 //! stages, meaning the request or response may not actually be present, if the
 //! exchange is incomplete or failed.
 
-use crate::{
-    collection::{
-        Authentication, ProfileId, RecipeId, Template, UnknownRecipeError,
-    },
-    util::json::JsonTemplateError,
+use crate::collection::{
+    Authentication, ProfileId, RecipeId, Template, UnknownRecipeError,
 };
 use bytes::Bytes;
 use chrono::{DateTime, Duration, Utc};
@@ -373,7 +370,8 @@ impl From<&'static str> for BodyOverride {
 #[cfg(any(test, feature = "test"))]
 impl From<serde_json::Value> for BodyOverride {
     fn from(json: serde_json::Value) -> Self {
-        Self::Json(json.try_into().unwrap())
+        todo!()
+        // Self::Json(json.try_into().unwrap())
     }
 }
 
@@ -996,14 +994,6 @@ pub enum RequestBuildErrorKind {
         #[source]
         error: RuntimeError,
     },
-
-    /// Error parsing JSON override template
-    #[error("Invalid JSON override")]
-    Json(
-        #[from]
-        #[source]
-        JsonTemplateError,
-    ),
 
     /// Passed a full-body override template for a form body. This is
     /// disallowed; instead, overrides are applied by individual field

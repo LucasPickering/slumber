@@ -1,10 +1,12 @@
-use slumber_template::{Identifier, Value};
 use std::{
     collections::{HashMap, hash_map::Entry},
     ops::DerefMut,
     sync::Arc,
 };
 use tokio::sync::{Mutex, OwnedMutexGuard};
+
+// TODO use or remove this module. It will probably be helpful for an explicit
+// caching function to share values across request components
 
 /// A cache of template values that either have been computed, or are
 /// asynchronously being computed. This allows multiple references to the same

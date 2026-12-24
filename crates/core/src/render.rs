@@ -5,7 +5,6 @@
 mod functions;
 #[cfg(test)]
 mod tests;
-mod util;
 
 #[cfg(any(test, feature = "test"))]
 use crate::collection::Recipe;
@@ -15,7 +14,7 @@ use crate::{
         Exchange, RequestSeed, ResponseRecord, StoredRequestError,
         TriggeredRequestError,
     },
-    render::{functions::RequestTrigger, util::FieldCache},
+    render::functions::RequestTrigger,
 };
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -124,9 +123,6 @@ pub struct TemplateContext {
     /// Directory in which to run file system operations. Should be the
     /// directory containing the collection file.
     pub root_dir: PathBuf,
-    /// State that should be shared across all renders that use this context.
-    /// This is meant to be opaque; just use [Default::default] to initialize.
-    pub state: RenderGroupState,
 }
 
 impl TemplateContext {
@@ -292,22 +288,8 @@ impl
             prompter: Box::<TestPrompter>::default(),
             root_dir: test_data_dir(),
             show_sensitive: true,
-            state: Default::default(),
         }
     }
-}
-
-/// State for a render group, which consists of one or more related renders
-/// (e.g. all the template renders for a single recipe). This state is stored in
-/// the template context.
-#[derive(Debug, Default)]
-pub struct RenderGroupState {
-    /// Cache the result of each profile field, so multiple references to the
-    /// same field within a render group don't have to do the work multiple
-    /// times. If a field fails to render, the guard holder should drop the
-    /// guard without entering a result. This will kill the entire render so
-    /// other renderers of that field will be cancelled.
-    field_cache: FieldCache,
 }
 
 /// An abstraction that provides behavior for chained HTTP requests. This

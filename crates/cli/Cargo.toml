@@ -31,7 +31,6 @@ slumber_config = {workspace = true}
 slumber_console = {workspace = true}
 slumber_core = {workspace = true}
 slumber_import = {workspace = true, optional = true}
-slumber_template = {workspace = true}
 slumber_util = {workspace = true}
 tokio = {workspace = true, features = ["rt", "macros"]}
 tracing = {workspace = true}

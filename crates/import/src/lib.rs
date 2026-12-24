@@ -8,12 +8,10 @@ mod common;
 mod insomnia;
 mod openapi;
 mod rest;
-mod v3;
 
 pub use insomnia::from_insomnia;
 pub use openapi::from_openapi;
 pub use rest::from_rest;
-pub use v3::from_v3;
 
 use anyhow::Context;
 use futures::TryFutureExt;

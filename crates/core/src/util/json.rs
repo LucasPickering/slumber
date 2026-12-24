@@ -1,8 +1,8 @@
 //! Utilities for working with templated JSON
 
-use crate::collection::ValueTemplate;
-use slumber_template::{Template, TemplateParseError, Value};
 use thiserror::Error;
+
+// TODO delete this module?
 
 impl ValueTemplate {
     /// Build a JSON value without parsing strings as templates

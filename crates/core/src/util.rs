@@ -1,7 +1,5 @@
 //! Miscellaneous utility constants/types/functions
 
-pub mod json;
-
 use dialoguer::Confirm;
 use std::fmt::{self, Display};
 

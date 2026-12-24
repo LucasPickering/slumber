@@ -47,14 +47,13 @@ use crate::{
     collection::{Authentication, Recipe, RecipeBody, Template},
     database::CollectionDatabase,
     http::curl::CurlBuilder,
-    render::{FunctionError, StreamSource, TemplateContext},
-    util::json::value_to_json,
+    render::{StreamSource, TemplateContext},
 };
 use bytes::{Bytes, BytesMut};
 use chrono::Utc;
 use futures::{
-    Future, StreamExt, TryFutureExt, TryStreamExt,
-    future::{self, OptionFuture, try_join_all},
+    Future, TryFutureExt, TryStreamExt,
+    future::{self, OptionFuture},
     stream::BoxStream,
     try_join,
 };
@@ -734,11 +733,14 @@ impl Recipe {
                 None | Some(RecipeBody::Raw(_) | RecipeBody::Json(_)),
                 Some(BodyOverride::Raw(template)),
             ) => {
+                todo!()
+                /*
                 let rendered = template
                     .render_bytes(context)
                     .await
                     .map_err(RequestBuildErrorKind::BodyRender)?;
                 Ok(Some(RenderedBody::Raw(rendered)))
+                */
             }
 
             // Stream body - lazily rendered
@@ -747,6 +749,8 @@ impl Recipe {
                 Some(RecipeBody::Stream(_)),
                 Some(BodyOverride::Raw(template)),
             ) => {
+                todo!()
+                /*
                 // Stream body is rendered as a stream (!!)
                 let chunks = template.render_chunks_stream(context).await;
                 let source = chunks.stream_source().cloned();
@@ -755,6 +759,7 @@ impl Recipe {
                     .map_err(RequestBuildErrorKind::BodyRender)?
                     .boxed();
                 Ok(Some(RenderedBody::Stream(BodyStream { stream, source })))
+                */
             }
 
             // JSON body - if JSON override is given, body will always be JSON
@@ -764,6 +769,8 @@ impl Recipe {
             | (Some(RecipeBody::Raw(_)), Some(BodyOverride::Json(json)))
             | (Some(RecipeBody::Stream(_)), Some(BodyOverride::Json(json)))
             | (Some(RecipeBody::Json(_)), Some(BodyOverride::Json(json))) => {
+                todo!()
+                /*
                 // Render the value
                 let rendered_value = json
                     .render_value(context)
@@ -772,10 +779,13 @@ impl Recipe {
                     .map_err(RequestBuildErrorKind::BodyRender)?;
                 let json = value_to_json(rendered_value);
                 Ok(Some(RenderedBody::Json(json)))
+                */
             }
 
             // Form bodies
             (Some(RecipeBody::FormUrlencoded(fields)), None) => {
+                todo!()
+                /*
                 // Form overrides some from a different field, so they're not
                 // handled above
                 let merged = apply_overrides(fields, &options.form_fields);
@@ -790,8 +800,11 @@ impl Recipe {
                 });
                 let rendered = try_join_all(iter).await?;
                 Ok(Some(RenderedBody::FormUrlencoded(rendered)))
+                */
             }
             (Some(RecipeBody::FormMultipart(fields)), None) => {
+                todo!()
+                /*
                 let merged = apply_overrides(fields, &options.form_fields);
                 let iter = merged.into_iter().map(async |(field, template)| {
                     let chunks = template.render_chunks_stream(context).await;
@@ -817,6 +830,7 @@ impl Recipe {
                 });
                 let rendered = try_join_all(iter).await?;
                 Ok(Some(RenderedBody::FormMultipart(rendered)))
+                */
             }
         }
     }

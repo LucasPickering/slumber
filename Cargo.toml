@@ -44,8 +44,6 @@ mime = "0.3.17"
 pretty_assertions = "1.4.0"
 proptest = "1.5.0"
 proptest-derive = "0.7.0"
-quote = "1.0.40"
-regex = {version = "1.10.5", default-features = false}
 reqwest = {version = "0.13.1", default-features = false}
 rstest = {version = "0.26.0", default-features = false}
 saphyr = "0.0.6"
@@ -60,13 +58,9 @@ slumber_config = {path = "./crates/config", version = "5.4.5", default-features 
 slumber_console = {path = "./crates/console", version = "5.4.5"}
 slumber_core = {path = "./crates/core", version = "5.4.5"}
 slumber_import = {path = "./crates/import", version = "5.4.5"}
-slumber_macros = {path = "./crates/macros", version = "5.4.5"}
-slumber_mock = {path = "./crates/mock", version = "0.1.2"}
-slumber_template = {path = "./crates/template", version = "5.4.5"}
 slumber_tui = {path = "./crates/tui", version = "5.4.5"}
 slumber_util = {path = "./crates/util", version = "5.4.5"}
 strum = {version = "0.27.0", default-features = false}
-syn = "2.0.101"
 terminput = "0.5.3"
 thiserror = "2.0.12"
 tokio = {version = "1.39.2", default-features = false}

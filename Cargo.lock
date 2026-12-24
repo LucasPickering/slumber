@@ -3853,7 +3853,6 @@ dependencies = [
  "slumber_console",
  "slumber_core",
  "slumber_import",
- "slumber_template",
  "slumber_util",
  "tokio",
  "tracing",
@@ -3894,7 +3893,6 @@ dependencies = [
  "async-trait",
  "dialoguer",
  "slumber_core",
- "slumber_template",
  "slumber_util",
  "tokio",
  "tracing",
@@ -3965,22 +3963,12 @@ dependencies = [
  "serde_test",
  "serde_yaml",
  "slumber_core",
- "slumber_template",
  "slumber_util",
  "strum 0.27.2",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
  "winnow 0.7.15",
-]
-
-[[package]]
-name = "slumber_macros"
-version = "5.4.5"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
 ]
 
 [[package]]
@@ -4010,35 +3998,7 @@ dependencies = [
  "slumber_config",
  "slumber_console",
  "slumber_core",
- "slumber_template",
  "tokio",
-]
-
-[[package]]
-name = "slumber_template"
-version = "5.4.5"
-dependencies = [
- "bytes",
- "derive_more",
- "futures",
- "indexmap",
- "itertools 0.14.0",
- "pretty_assertions",
- "proptest",
- "proptest-derive",
- "regex",
- "rstest",
- "saphyr",
- "schemars",
- "serde",
- "serde_json",
- "serde_yaml",
- "slumber_util",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
- "winnow 0.7.15",
 ]
 
 [[package]]
@@ -4068,7 +4028,6 @@ dependencies = [
  "shell-words",
  "slumber_config",
  "slumber_core",
- "slumber_template",
  "slumber_util",
  "strum 0.27.2",
  "terminput",

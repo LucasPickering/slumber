@@ -14,7 +14,6 @@ use indexmap::IndexMap;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use rstest::fixture;
 use slumber_config::HttpEngineConfig;
-use slumber_template::{Template, Value};
 use std::{
     hash::Hash,
     sync::atomic::{AtomicUsize, Ordering},

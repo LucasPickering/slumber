@@ -27,7 +27,6 @@ pyo3 = {version = "0.30", features = ["experimental-async", "indexmap"]}
 slumber_config = {workspace = true}
 slumber_console = {workspace = true}
 slumber_core = {workspace = true}
-slumber_template = {workspace = true}
 tokio = {workspace = true, features = ["rt-multi-thread"]}
 
 [lints]

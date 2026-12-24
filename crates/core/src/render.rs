@@ -23,7 +23,7 @@ use derive_more::derive::Display;
 use indexmap::IndexMap;
 use itertools::Itertools;
 use petitscript::{
-    Exports, Value, World,
+    ModuleBuilder, Value,
     error::{RuntimeError, RuntimeErrorKind},
 };
 use serde::Deserialize;
@@ -59,7 +59,7 @@ impl Template {
 }
 
 /// Build the `slumber` PetitScript module
-pub fn module(context: Rc<TemplateContext>) -> Exports {
+pub fn module(context: Rc<TemplateContext>) -> ModuleBuilder {
     // TODO explain
     fn with_ctx<Args, Out: 'static>(
         context: &Rc<TemplateContext>,
@@ -69,22 +69,20 @@ pub fn module(context: Rc<TemplateContext>) -> Exports {
         move |args| f(context.clone(), args)
     }
 
-    let mut module = Exports::default();
-    // Register all functions
-    module.export_fn("base64", functions::base64);
-    // TODO enable stream fns
-    // module.export_fn_async("command", functions::command);
-    module.export_fn("env", functions::env);
-    // module.export_fn_async("file", functions::file);
-    module.export_fn_async("prompt", with_ctx(&context, functions::prompt));
-    module.export_fn_async("response", with_ctx(&context, functions::response));
-    module.export_fn_async(
-        "response_header",
-        with_ctx(&context, functions::response_header),
-    );
-    module.export_fn_async("select", with_ctx(&context, functions::select));
-    module.export_fn("sensitive", with_ctx(&context, functions::sensitive));
-    module
+    ModuleBuilder::new()
+        .function("base64", functions::base64)
+        // TODO enable stream fns
+        // .function_async("command", functions::command)
+        .function("env", functions::env)
+        // .function_async("file", functions::file)
+        .function_async("prompt", with_ctx(&context, functions::prompt))
+        .function_async("response", with_ctx(&context, functions::response))
+        .function_async(
+            "response_header",
+            with_ctx(&context, functions::response_header),
+        )
+        .function_async("select", with_ctx(&context, functions::select))
+        .function("sensitive", with_ctx(&context, functions::sensitive))
 }
 
 /// A little container struct for all the data that the user can access via
@@ -471,21 +469,5 @@ pub enum FunctionError {
 impl From<FunctionError> for RuntimeErrorKind {
     fn from(error: FunctionError) -> Self {
         RuntimeErrorKind::other(error)
-    }
-}
-
-/// Extension trait for PetitScript's [`World`]
-trait WorldExt {
-    /// Fetch template context from the process's app data
-    ///
-    /// Return a [FunctionError] if the context isn't present. This means a
-    /// template function such as `command()` was called outside a template
-    /// context (e.g. in a module root). Not allowed!
-    fn context(&self) -> Result<&TemplateContext, FunctionError>;
-}
-
-impl WorldExt for World {
-    fn context(&self) -> Result<&TemplateContext, FunctionError> {
-        self.app_data::<TemplateContext>().map_err(|_| todo!())
     }
 }

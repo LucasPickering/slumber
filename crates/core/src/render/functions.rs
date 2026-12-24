@@ -82,7 +82,7 @@ pub fn base64(
     }
 }
 #[derive(Deserialize)]
-struct Base64Kwargs {
+pub struct Base64Kwargs {
     decode: bool,
 }
 impl_from_petit_deserialize!(Base64Kwargs);
@@ -246,7 +246,7 @@ pub fn env((variable, EnvKwargs { default }): (String, EnvKwargs)) -> String {
     env::var(variable).unwrap_or(default)
 }
 #[derive(Deserialize)]
-struct EnvKwargs {
+pub struct EnvKwargs {
     default: String,
 }
 impl_from_petit_deserialize!(EnvKwargs);
@@ -336,7 +336,7 @@ pub async fn prompt(
     }
 }
 #[derive(Deserialize)]
-struct PromptKwargs {
+pub struct PromptKwargs {
     message: Option<String>,
     default: Option<String>,
     #[serde(default)]
@@ -377,7 +377,7 @@ pub async fn response(
     Ok(body.into_bytes())
 }
 #[derive(Deserialize)]
-struct ResponseKwargs {
+pub struct ResponseKwargs {
     trigger: RequestTrigger,
 }
 impl_from_petit_deserialize!(ResponseKwargs);
@@ -463,7 +463,7 @@ pub async fn select(
         .ok_or(FunctionError::PromptNoReply)
 }
 #[derive(Deserialize)]
-struct SelectKwargs {
+pub struct SelectKwargs {
     message: Option<String>,
 }
 impl_from_petit_deserialize!(SelectKwargs);

@@ -44,6 +44,7 @@ impl Subcommand for CollectionCommand {
             })
         } else {
             let collection = collection_file.load()?;
+            let value = petitscript::serde::to_value(&collection)?;
             print_yaml(&collection)?;
             Ok(ExitCode::SUCCESS)
         }

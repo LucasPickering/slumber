@@ -4,7 +4,6 @@ use anyhow::Context as _;
 use async_trait::async_trait;
 use dialoguer::{Input, Password, Select};
 use slumber_core::render::{Prompter, SelectOption};
-use slumber_template::Value;
 use slumber_util::ResultTracedAnyhow;
 use tokio::sync::Mutex;
 use tracing::warn;
@@ -83,7 +82,7 @@ impl Prompter for ConsolePrompter {
         &self,
         message: String,
         mut options: Vec<SelectOption>,
-    ) -> Option<Value> {
+    ) -> Option<String> {
         self.spawn_prompt(move || {
             let index = Select::new()
                 .with_prompt(message)

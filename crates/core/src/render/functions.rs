@@ -448,7 +448,7 @@ pub async fn response_header(
 pub async fn select(
     context: Rc<TemplateContext>,
     (options, SelectKwargs { message }): (Vec<SelectOption>, SelectKwargs),
-) -> Result<Value, FunctionError> {
+) -> Result<String, FunctionError> {
     // If there are no options, we can't show anything meaningful to the user.
     // We *could* just return an empty string but that may be confusing.
     // Something probably went wrong upstream so return an error.
@@ -478,8 +478,11 @@ impl FromPetit for SelectOption {
             Self::deserialize(value.into_deserializer())
         } else {
             // We have a single value. Stringify the value to get the label
-            let label = value.to_string().into();
-            Ok(Self { label, value })
+            let value: String = value.to_string().into();
+            Ok(Self {
+                label: value.clone(),
+                value,
+            })
         }
     }
 }

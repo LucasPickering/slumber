@@ -19,10 +19,13 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
+/*
+TODO
 /// A template that spits out bytes that are *not* valid UTF-8
 pub fn invalid_utf8() -> Template {
     "{{ b'\\xc3\\x28' }}".into()
 }
+*/
 
 /// Create an HTTP engine for building/sending requests. We need to create a new
 /// engine for each test because each reqwest client is bound to a specific
@@ -122,7 +125,7 @@ impl Prompter for TestPrompter {
         &self,
         _message: String,
         _options: Vec<SelectOption>,
-    ) -> Option<Value> {
+    ) -> Option<String> {
         unimplemented!("TestPrompter does not support selects")
     }
 }
@@ -160,7 +163,7 @@ impl Prompter for TestSelectPrompter {
         &self,
         _message: String,
         mut options: Vec<SelectOption>,
-    ) -> Option<Value> {
+    ) -> Option<String> {
         let index = self.index.fetch_add(1, Ordering::Relaxed);
         self.responses
             .get(index)

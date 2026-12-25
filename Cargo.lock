@@ -3840,6 +3840,7 @@ dependencies = [
  "env-lock",
  "indexmap",
  "itertools 0.14.0",
+ "petitscript",
  "predicates",
  "pretty_assertions",
  "reqwest",

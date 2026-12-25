@@ -343,7 +343,8 @@ pub trait Prompter: Debug {
         &self,
         message: String,
         options: Vec<SelectOption>,
-    ) -> Option<Value>;
+        // TODO return any primitives
+    ) -> Option<String>;
 }
 
 /// An entry in a `select()` list
@@ -354,7 +355,8 @@ pub struct SelectOption {
     pub label: String,
     /// Underlying value to return if this option is selected. This will be the
     /// same as the label if the input was a single string.
-    pub value: Value,
+    // TODO accept any primitives
+    pub value: String,
 }
 
 /// Metadata about the source of a [Stream](ValueStream::Stream). This helps

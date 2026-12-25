@@ -12,7 +12,7 @@ use slumber_console::ConsolePrompter;
 use slumber_core::{
     collection::{
         Authentication, ProfileId, QueryParameterValue, Recipe, RecipeBody,
-        RecipeId, ValueTemplate,
+        RecipeId,
     },
     database::{CollectionDatabase, Database},
     http::{
@@ -23,7 +23,6 @@ use slumber_core::{
     render::{HttpProvider, TemplateContext},
     util::MaybeStr,
 };
-use slumber_template::{Expression, Template};
 use slumber_util::OptionExt;
 use std::{
     error::Error,

@@ -10,7 +10,11 @@ use crate::{
 use derive_more::{Deref, From, Into};
 use indexmap::IndexMap;
 use mime::Mime;
-use petitscript::{Environment, Source, Value, World, error::ValueError};
+use petitscript::{
+    Environment, Program, Source, Value, World,
+    error::{ParseErrors, RuntimeError, SourceError, ValueError},
+    value::Function,
+};
 use reqwest::header;
 use serde::{Deserialize, Serialize};
 use slumber_util::yaml::SourceLocation;
@@ -23,7 +27,7 @@ use tracing::info;
 
 /// A collection of profiles, requests, etc. This is the primary Slumber unit
 /// of configuration.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Serialize)]
 #[cfg_attr(any(test, feature = "test"), derive(PartialEq))]
 #[cfg_attr(
     feature = "schema",
@@ -48,19 +52,15 @@ pub struct Collection {
 }
 
 impl Collection {
-    /// Load collection from a file
-    pub fn load(path: &Path) -> Result<Self, CollectionError> {
-        info!(?path, "Loading collection file");
-        todo!()
-    }
-
-    /// TODO
-    pub fn load_ps(path: &Path) -> Result<Self, petitscript::Error> {
+    /// Load collection from a PetitScript file
+    ///
+    /// TODO mention program
+    pub fn load(path: &Path) -> Result<(Self, Program), CollectionError> {
         info!(?path, "Loading collection file");
         let source = Source::file(path)?;
         let program = source.parse()?;
         // TODO include the slumber module in the env here (w/o template ctx)
-        let world = World::with_env(Environment::stdlib(), program);
+        let world = World::with_env(Environment::stdlib(), program.clone());
         let exports = world.run()?;
 
         // Can't serialize directly to a collection because each field is
@@ -69,16 +69,14 @@ impl Collection {
         let profiles = exports.get_named_deserialize("profiles")?;
         let recipes = exports.get_named_deserialize("recipes")?;
 
-        Ok(Self {
-            name,
-            profiles,
-            recipes,
-        })
-    }
-
-    /// Load collection from a YAML string
-    pub fn parse(input: &str) -> Result<Self, CollectionError> {
-        todo!()
+        Ok((
+            Self {
+                name,
+                profiles,
+                recipes,
+            },
+            program,
+        ))
     }
 }
 
@@ -380,8 +378,13 @@ impl Recipe {
             .get(header::CONTENT_TYPE.as_str())
             .and_then(|template| {
                 // If it's a string, parse it as a MIME type
-                let s = template.0.as_str()?;
-                s.parse::<Mime>().ok()
+                match template {
+                    Template::Function(_) => None,
+                    Template::Value(value) => {
+                        let s = value.as_str()?;
+                        s.parse::<Mime>().ok()
+                    }
+                }
             })
             .or_else(|| self.body.as_ref()?.mime())
     }
@@ -612,14 +615,19 @@ impl From<&'static str> for RecipeBody {
     }
 }
 
-// TODO move this and make it its own enum
+// TODO move this
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct Template(Value);
+#[serde(untagged)]
+pub enum Template {
+    /// TODO
+    Function(Function),
+    /// TODO
+    Value(serde_json::Value),
+}
 
 impl From<&str> for Template {
     fn from(value: &str) -> Self {
-        Self(value.into())
+        Self::Value(value.into())
     }
 }
 
@@ -642,9 +650,21 @@ pub enum CollectionError {
     #[error("No collection file found in `{}` or its ancestors", path.display())]
     NoFile { path: PathBuf },
 
-    /// Error parsing/executing the PetitScript
+    /// Error parsing the PetitScript
     #[error(transparent)]
-    PetitScript(petitscript::Error),
+    Parse(#[from] ParseErrors),
+
+    /// Error executing the PetitScript
+    #[error(transparent)]
+    Runtime(#[from] RuntimeError),
+
+    /// Error loading PetitScript from the source file
+    #[error(transparent)]
+    Source(#[from] SourceError),
+
+    /// Error deserializing the exports of the PetitScript program
+    #[error(transparent)]
+    Value(#[from] ValueError),
 }
 
 impl CollectionError {

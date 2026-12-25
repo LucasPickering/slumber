@@ -8,6 +8,7 @@ mod recipe_tree;
 mod schema;
 
 pub use models::*;
+use petitscript::Program;
 pub use recipe_tree::*;
 
 use itertools::Itertools;
@@ -82,7 +83,9 @@ impl CollectionFile {
     /// Load collection from this file. Use [Self::new] to get a handle to the
     /// file. This pattern enables the TUI to start up and watch the collection
     /// file, even if it's invalid.
-    pub fn load(&self) -> Result<Collection, CollectionError> {
+    ///
+    /// TODO mention program
+    pub fn load(&self) -> Result<(Collection, Program), CollectionError> {
         Collection::load(&self.0)
     }
 

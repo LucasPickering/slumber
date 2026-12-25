@@ -1,7 +1,4 @@
-use crate::{
-    GlobalArgs, Subcommand,
-    util::{edit_and_validate, print_yaml},
-};
+use crate::{GlobalArgs, Subcommand, util::edit_and_validate};
 use clap::Parser;
 use slumber_config::Config;
 use std::process::ExitCode;
@@ -43,9 +40,9 @@ impl Subcommand for CollectionCommand {
                 collection_file.load()
             })
         } else {
-            let collection = collection_file.load()?;
+            let (collection, _) = collection_file.load()?;
             let value = petitscript::serde::to_value(&collection)?;
-            print_yaml(&collection)?;
+            println!("{value:#}");
             Ok(ExitCode::SUCCESS)
         }
     }

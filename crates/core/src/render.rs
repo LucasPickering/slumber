@@ -23,8 +23,10 @@ use derive_more::derive::Display;
 use indexmap::IndexMap;
 use itertools::Itertools;
 use petitscript::{
-    ModuleBuilder, Value,
+    Environment, ModuleBuilder, Program, Value, World,
     error::{RuntimeError, RuntimeErrorKind},
+    serde::{from_value, to_value},
+    value::Object,
 };
 use serde::Deserialize;
 use std::{
@@ -34,32 +36,63 @@ use thiserror::Error;
 
 impl Template {
     /// TODO
-    pub async fn render_value(
+    pub async fn render_json(
         &self,
-        context: &TemplateContext,
+        context: &Rc<TemplateContext>,
     ) -> Result<serde_json::Value, RuntimeError> {
-        todo!()
+        self.render_value(context).await
     }
 
     /// TODO
     pub async fn render_string(
         &self,
-        context: &TemplateContext,
+        context: &Rc<TemplateContext>,
     ) -> Result<String, RuntimeError> {
-        todo!()
+        self.render_value(context)
+            .await
+            .map(|value| value.to_string().into())
     }
 
     /// TODO
     pub async fn render_bytes(
         &self,
-        context: &TemplateContext,
+        context: &Rc<TemplateContext>,
     ) -> Result<Bytes, RuntimeError> {
         todo!()
+    }
+
+    /// TODO
+    async fn render_value(
+        &self,
+        context: &Rc<TemplateContext>,
+    ) -> Result<serde_json::Value, RuntimeError> {
+        match self {
+            Template::Function(function) => {
+                // TODO pass the program another way - doesn't belong in the
+                // context
+                let program = context.program.clone();
+                // Serialize the profile as an object
+                let profile = context
+                    .current_profile()
+                    .map(|profile| to_value(&profile.data).unwrap())
+                    .unwrap_or_else(|| Value::Object(Object::new()));
+                let env = Environment::stdlib()
+                    .fork()
+                    .module("slumber", module(context))
+                    .build();
+                let world = World::with_env(env, program);
+                let value =
+                    world.call_async(function.clone(), vec![profile]).await?;
+                // Convert PS value back to JSON
+                from_value(value).map_err(|_| todo!("map error"))
+            }
+            Template::Value(value) => Ok(value.clone()),
+        }
     }
 }
 
 /// Build the `slumber` PetitScript module
-pub fn module(context: Rc<TemplateContext>) -> ModuleBuilder {
+fn module(context: &Rc<TemplateContext>) -> ModuleBuilder {
     // TODO explain
     fn with_ctx<Args, Out: 'static>(
         context: &Rc<TemplateContext>,
@@ -75,14 +108,14 @@ pub fn module(context: Rc<TemplateContext>) -> ModuleBuilder {
         // .function_async("command", functions::command)
         .function("env", functions::env)
         // .function_async("file", functions::file)
-        .function_async("prompt", with_ctx(&context, functions::prompt))
-        .function_async("response", with_ctx(&context, functions::response))
+        .function_async("prompt", with_ctx(context, functions::prompt))
+        .function_async("response", with_ctx(context, functions::response))
         .function_async(
-            "response_header",
-            with_ctx(&context, functions::response_header),
+            "responseHeader",
+            with_ctx(context, functions::response_header),
         )
-        .function_async("select", with_ctx(&context, functions::select))
-        .function("sensitive", with_ctx(&context, functions::sensitive))
+        .function_async("select", with_ctx(context, functions::select))
+        .function("sensitive", with_ctx(context, functions::sensitive))
 }
 
 /// A little container struct for all the data that the user can access via
@@ -100,6 +133,8 @@ pub fn module(context: Rc<TemplateContext>) -> ModuleBuilder {
 /// eagerly evaluated. The latter is used when streams are supported.
 #[derive(Debug)]
 pub struct TemplateContext {
+    /// TODO
+    pub program: Program,
     /// Entire request collection
     pub collection: Arc<Collection>,
     /// ID of the profile whose data should be used for rendering. Generally
@@ -271,6 +306,7 @@ impl
 
         let selected_profile = profiles.first().map(|(id, _)| id.clone());
         Self {
+            program: todo!(),
             collection: Collection {
                 name: None,
                 recipes: recipes.into(),

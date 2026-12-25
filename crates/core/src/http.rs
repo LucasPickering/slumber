@@ -66,7 +66,7 @@ use reqwest::{
 };
 use slumber_config::HttpEngineConfig;
 use slumber_util::ResultTraced;
-use std::{collections::HashSet, error::Error, hash::Hash};
+use std::{collections::HashSet, error::Error, hash::Hash, rc::Rc};
 use tracing::{Instrument, error, info, info_span};
 
 const USER_AGENT: &str = concat!("slumber/", env!("CARGO_PKG_VERSION"));
@@ -128,7 +128,7 @@ impl HttpEngine {
     pub async fn build(
         &self,
         seed: RequestSeed,
-        context: &TemplateContext,
+        context: &Rc<TemplateContext>,
     ) -> Result<RequestTicket, RequestBuildError> {
         let RequestSeed {
             id,
@@ -272,7 +272,7 @@ impl HttpEngine {
     pub async fn build_url(
         &self,
         seed: RequestSeed,
-        context: &TemplateContext,
+        context: &Rc<TemplateContext>,
     ) -> Result<Url, RequestBuildError> {
         let RequestSeed {
             id,
@@ -308,7 +308,7 @@ impl HttpEngine {
     pub async fn build_body(
         &self,
         seed: RequestSeed,
-        context: &TemplateContext,
+        context: &Rc<TemplateContext>,
     ) -> Result<Option<Bytes>, RequestBuildError> {
         let RequestSeed {
             id,
@@ -377,7 +377,7 @@ impl HttpEngine {
     pub async fn build_curl(
         &self,
         seed: RequestSeed,
-        context: &TemplateContext,
+        context: &Rc<TemplateContext>,
     ) -> Result<String, RequestBuildError> {
         let RequestSeed {
             id,
@@ -440,7 +440,7 @@ impl RequestSeed {
     async fn run_future<T>(
         &self,
         future: impl Future<Output = Result<T, RequestBuildErrorKind>>,
-        context: &TemplateContext,
+        context: &Rc<TemplateContext>,
     ) -> Result<T, RequestBuildError> {
         let start_time = Utc::now();
         future
@@ -564,7 +564,7 @@ impl Recipe {
     async fn render_url(
         &self,
         options: &BuildOptions,
-        context: &TemplateContext,
+        context: &Rc<TemplateContext>,
     ) -> Result<Url, RequestBuildErrorKind> {
         let template = options.url.as_ref().unwrap_or(&self.url);
         let url = template
@@ -579,7 +579,7 @@ impl Recipe {
     async fn render_query(
         &self,
         options: &BuildOptions,
-        context: &TemplateContext,
+        context: &Rc<TemplateContext>,
     ) -> Result<Vec<(String, String)>, RequestBuildErrorKind> {
         // Merge overrides with the original map
         let merged = apply_overrides(
@@ -608,7 +608,7 @@ impl Recipe {
     async fn render_headers(
         &self,
         options: &BuildOptions,
-        context: &TemplateContext,
+        context: &Rc<TemplateContext>,
     ) -> Result<HeaderMap, RequestBuildErrorKind> {
         let mut headers = HeaderMap::new();
 
@@ -632,7 +632,7 @@ impl Recipe {
     /// Render a single key/value header
     async fn render_header(
         &self,
-        context: &TemplateContext,
+        context: &Rc<TemplateContext>,
         header: &str,
         value_template: &Template,
     ) -> Result<(HeaderName, HeaderValue), RequestBuildErrorKind> {
@@ -673,7 +673,7 @@ impl Recipe {
     async fn render_authentication(
         &self,
         options: &BuildOptions,
-        context: &TemplateContext,
+        context: &Rc<TemplateContext>,
     ) -> Result<Option<Authentication<String>>, RequestBuildErrorKind> {
         let authentication = options
             .authentication
@@ -713,7 +713,7 @@ impl Recipe {
     async fn render_body(
         &self,
         options: &BuildOptions,
-        context: &TemplateContext,
+        context: &Rc<TemplateContext>,
     ) -> Result<Option<RenderedBody>, RequestBuildErrorKind> {
         match (&self.body, &options.body) {
             (None, None) => Ok(None), // No body, no crime
